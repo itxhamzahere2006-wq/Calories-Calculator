@@ -1,8 +1,7 @@
 "use client"
 
 import type React from "react"
-
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -31,16 +30,10 @@ import {
   Watch,
   ShoppingCart,
   Activity,
-  ChevronDown,
-  ChevronUp,
   Menu,
   X,
-  Star,
   Check,
   Play,
-  Mail,
-  Phone,
-  MapPin,
   ArrowRight,
   Zap,
   Shield,
@@ -51,20 +44,22 @@ import {
   Smartphone,
   Globe,
   CheckCircle,
-  XCircle,
   Sparkles,
   Flame,
   Brain,
   Apple,
-  Coffee,
   TrendingDown,
   BarChart3,
   PieChart,
+  Plus,
+  Minus,
+  Trash2,
+  Calendar,
 } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 
-// Enhanced Calorie Calculator Types
+// Enhanced Types
 interface CalorieCalculatorData {
   age: number
   gender: "male" | "female"
@@ -73,6 +68,7 @@ interface CalorieCalculatorData {
   activityLevel: "sedentary" | "light" | "moderate" | "active" | "very_active"
   goal: "lose" | "maintain" | "gain"
   weightGoal?: number // kg
+  bodyFat?: number // percentage
 }
 
 interface CalorieResults {
@@ -88,9 +84,44 @@ interface CalorieResults {
     weeks: number
     monthlyWeightChange: number
   }
+  waterIntake: number // liters per day
+}
+
+interface FoodItem {
+  id: string
+  name: string
+  brand?: string
+  calories: number
+  protein: number
+  carbs: number
+  fat: number
+  fiber: number
+  sugar: number
+  sodium: number
+  servingSize: string
+  category: string
+  verified: boolean
+}
+
+interface LoggedFood {
+  id: string
+  food: FoodItem
+  quantity: number
+  meal: "breakfast" | "lunch" | "dinner" | "snack"
+  timestamp: Date
+}
+
+interface DailyLog {
+  date: string
+  foods: LoggedFood[]
+  water: number
+  exercise: number
+  weight?: number
+  notes?: string
 }
 
 export default function CalorieTrackLanding() {
+  // State management
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [openFaq, setOpenFaq] = useState<number | null>(null)
@@ -98,6 +129,7 @@ export default function CalorieTrackLanding() {
   const [isSignupOpen, setIsSignupOpen] = useState(false)
   const [isContactOpen, setIsContactOpen] = useState(false)
   const [isDemoOpen, setIsDemoOpen] = useState(false)
+  const [isCalorieLogOpen, setIsCalorieLogOpen] = useState(false)
   const [newsletterEmail, setNewsletterEmail] = useState("")
   const [newsletterStatus, setNewsletterStatus] = useState<"idle" | "loading" | "success" | "error">("idle")
   const [contactForm, setContactForm] = useState({ name: "", email: "", message: "" })
@@ -105,13 +137,13 @@ export default function CalorieTrackLanding() {
   const [authForm, setAuthForm] = useState({ email: "", password: "", name: "" })
   const [currentTestimonial, setCurrentTestimonial] = useState(0)
   const [searchQuery, setSearchQuery] = useState("")
-  const [searchResults, setSearchResults] = useState<any[]>([])
+  const [searchResults, setSearchResults] = useState<FoodItem[]>([])
   const [isSearching, setIsSearching] = useState(false)
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 })
   const [isVisible, setIsVisible] = useState<{ [key: string]: boolean }>({})
   const [animatedStats, setAnimatedStats] = useState({ users: 0, foods: 0, accuracy: 0, integrations: 0 })
 
-  // Enhanced Calorie Calculator State
+  // Enhanced Calculator State
   const [calculatorData, setCalculatorData] = useState<CalorieCalculatorData>({
     age: 25,
     gender: "male",
@@ -120,15 +152,724 @@ export default function CalorieTrackLanding() {
     activityLevel: "moderate",
     goal: "maintain",
     weightGoal: 70,
+    bodyFat: 15,
   })
   const [calculatorResults, setCalculatorResults] = useState<CalorieResults | null>(null)
   const [isCalculating, setIsCalculating] = useState(false)
+
+  // Calorie Tracking State
+  const [dailyLog, setDailyLog] = useState<DailyLog>({
+    date: new Date().toISOString().split("T")[0],
+    foods: [],
+    water: 0,
+    exercise: 0,
+    notes: "",
+  })
+  const [selectedMeal, setSelectedMeal] = useState<"breakfast" | "lunch" | "dinner" | "snack">("breakfast")
+  const [showCalorieDetails, setShowCalorieDetails] = useState(false)
 
   // Refs for scroll animations
   const heroRef = useRef<HTMLElement>(null)
   const featuresRef = useRef<HTMLElement>(null)
   const calculatorRef = useRef<HTMLElement>(null)
 
+  // Enhanced Food Database
+  const foodDatabase: FoodItem[] = [
+    // Fruits
+    {
+      id: "1",
+      name: "Apple",
+      brand: "Fresh",
+      calories: 95,
+      protein: 0.5,
+      carbs: 25,
+      fat: 0.3,
+      fiber: 4.4,
+      sugar: 19,
+      sodium: 2,
+      servingSize: "1 medium (182g)",
+      category: "Fruits",
+      verified: true,
+    },
+    {
+      id: "2",
+      name: "Banana",
+      brand: "Fresh",
+      calories: 121,
+      protein: 1.5,
+      carbs: 31,
+      fat: 0.4,
+      fiber: 3.5,
+      sugar: 17,
+      sodium: 1,
+      servingSize: "1 large (136g)",
+      category: "Fruits",
+      verified: true,
+    },
+    {
+      id: "3",
+      name: "Orange",
+      brand: "Fresh",
+      calories: 85,
+      protein: 1.7,
+      carbs: 21,
+      fat: 0.2,
+      fiber: 4.4,
+      sugar: 17,
+      sodium: 2,
+      servingSize: "1 large (184g)",
+      category: "Fruits",
+      verified: true,
+    },
+    {
+      id: "4",
+      name: "Strawberries",
+      brand: "Fresh",
+      calories: 49,
+      protein: 1,
+      carbs: 12,
+      fat: 0.5,
+      fiber: 3,
+      sugar: 7,
+      sodium: 2,
+      servingSize: "1 cup (152g)",
+      category: "Fruits",
+      verified: true,
+    },
+    {
+      id: "5",
+      name: "Blueberries",
+      brand: "Fresh",
+      calories: 84,
+      protein: 1.1,
+      carbs: 21,
+      fat: 0.5,
+      fiber: 3.6,
+      sugar: 15,
+      sodium: 1,
+      servingSize: "1 cup (148g)",
+      category: "Fruits",
+      verified: true,
+    },
+    {
+      id: "6",
+      name: "Avocado",
+      brand: "Fresh",
+      calories: 234,
+      protein: 2.9,
+      carbs: 12,
+      fat: 21,
+      fiber: 10,
+      sugar: 1,
+      sodium: 10,
+      servingSize: "1 medium (150g)",
+      category: "Fruits",
+      verified: true,
+    },
+    {
+      id: "7",
+      name: "Grapes",
+      brand: "Fresh",
+      calories: 104,
+      protein: 1.1,
+      carbs: 27,
+      fat: 0.2,
+      fiber: 1.4,
+      sugar: 23,
+      sodium: 3,
+      servingSize: "1 cup (151g)",
+      category: "Fruits",
+      verified: true,
+    },
+    {
+      id: "8",
+      name: "Pineapple",
+      brand: "Fresh",
+      calories: 83,
+      protein: 0.9,
+      carbs: 22,
+      fat: 0.2,
+      fiber: 2.3,
+      sugar: 16,
+      sodium: 2,
+      servingSize: "1 cup chunks (165g)",
+      category: "Fruits",
+      verified: true,
+    },
+
+    // Vegetables
+    {
+      id: "9",
+      name: "Broccoli",
+      brand: "Fresh",
+      calories: 25,
+      protein: 3,
+      carbs: 5,
+      fat: 0.3,
+      fiber: 2.3,
+      sugar: 1.5,
+      sodium: 33,
+      servingSize: "1 cup chopped (91g)",
+      category: "Vegetables",
+      verified: true,
+    },
+    {
+      id: "10",
+      name: "Spinach",
+      brand: "Fresh",
+      calories: 7,
+      protein: 0.9,
+      carbs: 1.1,
+      fat: 0.1,
+      fiber: 0.7,
+      sugar: 0.1,
+      sodium: 24,
+      servingSize: "1 cup (30g)",
+      category: "Vegetables",
+      verified: true,
+    },
+    {
+      id: "11",
+      name: "Carrots",
+      brand: "Fresh",
+      calories: 50,
+      protein: 1.1,
+      carbs: 12,
+      fat: 0.3,
+      fiber: 3.6,
+      sugar: 6,
+      sodium: 88,
+      servingSize: "1 cup chopped (128g)",
+      category: "Vegetables",
+      verified: true,
+    },
+    {
+      id: "12",
+      name: "Bell Pepper",
+      brand: "Fresh",
+      calories: 37,
+      protein: 1.2,
+      carbs: 9,
+      fat: 0.3,
+      fiber: 3.1,
+      sugar: 6,
+      sodium: 6,
+      servingSize: "1 cup chopped (149g)",
+      category: "Vegetables",
+      verified: true,
+    },
+    {
+      id: "13",
+      name: "Tomato",
+      brand: "Fresh",
+      calories: 32,
+      protein: 1.6,
+      carbs: 7,
+      fat: 0.4,
+      fiber: 2.2,
+      sugar: 5,
+      sodium: 9,
+      servingSize: "1 cup chopped (180g)",
+      category: "Vegetables",
+      verified: true,
+    },
+    {
+      id: "14",
+      name: "Cucumber",
+      brand: "Fresh",
+      calories: 16,
+      protein: 0.7,
+      carbs: 4,
+      fat: 0.1,
+      fiber: 1.5,
+      sugar: 2,
+      sodium: 2,
+      servingSize: "1 cup sliced (119g)",
+      category: "Vegetables",
+      verified: true,
+    },
+    {
+      id: "15",
+      name: "Sweet Potato",
+      brand: "Fresh",
+      calories: 112,
+      protein: 2,
+      carbs: 26,
+      fat: 0.1,
+      fiber: 3.9,
+      sugar: 5.4,
+      sodium: 7,
+      servingSize: "1 medium baked (128g)",
+      category: "Vegetables",
+      verified: true,
+    },
+
+    // Proteins
+    {
+      id: "16",
+      name: "Chicken Breast",
+      brand: "Fresh",
+      calories: 165,
+      protein: 31,
+      carbs: 0,
+      fat: 3.6,
+      fiber: 0,
+      sugar: 0,
+      sodium: 74,
+      servingSize: "100g cooked",
+      category: "Proteins",
+      verified: true,
+    },
+    {
+      id: "17",
+      name: "Salmon",
+      brand: "Fresh",
+      calories: 208,
+      protein: 25,
+      carbs: 0,
+      fat: 12,
+      fiber: 0,
+      sugar: 0,
+      sodium: 59,
+      servingSize: "100g cooked",
+      category: "Proteins",
+      verified: true,
+    },
+    {
+      id: "18",
+      name: "Ground Beef 90/10",
+      brand: "Fresh",
+      calories: 176,
+      protein: 26,
+      carbs: 0,
+      fat: 8,
+      fiber: 0,
+      sugar: 0,
+      sodium: 75,
+      servingSize: "100g cooked",
+      category: "Proteins",
+      verified: true,
+    },
+    {
+      id: "19",
+      name: "Eggs",
+      brand: "Fresh",
+      calories: 155,
+      protein: 13,
+      carbs: 1.1,
+      fat: 11,
+      fiber: 0,
+      sugar: 1.1,
+      sodium: 124,
+      servingSize: "2 large eggs (100g)",
+      category: "Proteins",
+      verified: true,
+    },
+    {
+      id: "20",
+      name: "Greek Yogurt",
+      brand: "Plain",
+      calories: 130,
+      protein: 23,
+      carbs: 9,
+      fat: 0.4,
+      fiber: 0,
+      sugar: 9,
+      sodium: 56,
+      servingSize: "1 cup (245g)",
+      category: "Proteins",
+      verified: true,
+    },
+    {
+      id: "21",
+      name: "Tuna",
+      brand: "Canned in water",
+      calories: 154,
+      protein: 34,
+      carbs: 0,
+      fat: 1.1,
+      fiber: 0,
+      sugar: 0,
+      sodium: 376,
+      servingSize: "1 can (142g)",
+      category: "Proteins",
+      verified: true,
+    },
+    {
+      id: "22",
+      name: "Turkey Breast",
+      brand: "Fresh",
+      calories: 135,
+      protein: 30,
+      carbs: 0,
+      fat: 1,
+      fiber: 0,
+      sugar: 0,
+      sodium: 1060,
+      servingSize: "100g cooked",
+      category: "Proteins",
+      verified: true,
+    },
+
+    // Grains & Carbs
+    {
+      id: "23",
+      name: "Brown Rice",
+      brand: "Cooked",
+      calories: 216,
+      protein: 5,
+      carbs: 45,
+      fat: 1.8,
+      fiber: 3.5,
+      sugar: 0.7,
+      sodium: 10,
+      servingSize: "1 cup cooked (195g)",
+      category: "Grains",
+      verified: true,
+    },
+    {
+      id: "24",
+      name: "Quinoa",
+      brand: "Cooked",
+      calories: 222,
+      protein: 8,
+      carbs: 39,
+      fat: 3.6,
+      fiber: 5.2,
+      sugar: 1.6,
+      sodium: 13,
+      servingSize: "1 cup cooked (185g)",
+      category: "Grains",
+      verified: true,
+    },
+    {
+      id: "25",
+      name: "Oats",
+      brand: "Rolled",
+      calories: 389,
+      protein: 17,
+      carbs: 66,
+      fat: 7,
+      fiber: 11,
+      sugar: 1,
+      sodium: 5,
+      servingSize: "100g dry",
+      category: "Grains",
+      verified: true,
+    },
+    {
+      id: "26",
+      name: "Whole Wheat Bread",
+      brand: "Generic",
+      calories: 247,
+      protein: 13,
+      carbs: 41,
+      fat: 4.2,
+      fiber: 6,
+      sugar: 6,
+      sodium: 432,
+      servingSize: "100g (3-4 slices)",
+      category: "Grains",
+      verified: true,
+    },
+    {
+      id: "27",
+      name: "Pasta",
+      brand: "Whole wheat cooked",
+      calories: 174,
+      protein: 7.5,
+      carbs: 37,
+      fat: 0.8,
+      fiber: 6.3,
+      sugar: 2.8,
+      sodium: 4,
+      servingSize: "1 cup cooked (140g)",
+      category: "Grains",
+      verified: true,
+    },
+
+    // Nuts & Seeds
+    {
+      id: "28",
+      name: "Almonds",
+      brand: "Raw",
+      calories: 579,
+      protein: 21,
+      carbs: 22,
+      fat: 50,
+      fiber: 12,
+      sugar: 4.4,
+      sodium: 1,
+      servingSize: "100g (about 3.5 oz)",
+      category: "Nuts",
+      verified: true,
+    },
+    {
+      id: "29",
+      name: "Walnuts",
+      brand: "Raw",
+      calories: 654,
+      protein: 15,
+      carbs: 14,
+      fat: 65,
+      fiber: 6.7,
+      sugar: 2.6,
+      sodium: 2,
+      servingSize: "100g",
+      category: "Nuts",
+      verified: true,
+    },
+    {
+      id: "30",
+      name: "Peanut Butter",
+      brand: "Natural",
+      calories: 588,
+      protein: 25,
+      carbs: 20,
+      fat: 50,
+      fiber: 8,
+      sugar: 9,
+      sodium: 17,
+      servingSize: "100g",
+      category: "Nuts",
+      verified: true,
+    },
+    {
+      id: "31",
+      name: "Chia Seeds",
+      brand: "Raw",
+      calories: 486,
+      protein: 17,
+      carbs: 42,
+      fat: 31,
+      fiber: 34,
+      sugar: 0,
+      sodium: 16,
+      servingSize: "100g",
+      category: "Seeds",
+      verified: true,
+    },
+
+    // Dairy
+    {
+      id: "32",
+      name: "Milk",
+      brand: "2% Fat",
+      calories: 122,
+      protein: 8,
+      carbs: 12,
+      fat: 4.8,
+      fiber: 0,
+      sugar: 12,
+      sodium: 115,
+      servingSize: "1 cup (244g)",
+      category: "Dairy",
+      verified: true,
+    },
+    {
+      id: "33",
+      name: "Cheddar Cheese",
+      brand: "Sharp",
+      calories: 403,
+      protein: 25,
+      carbs: 3.4,
+      fat: 33,
+      fiber: 0,
+      sugar: 0.1,
+      sodium: 653,
+      servingSize: "100g",
+      category: "Dairy",
+      verified: true,
+    },
+    {
+      id: "34",
+      name: "Cottage Cheese",
+      brand: "Low-fat",
+      calories: 98,
+      protein: 11,
+      carbs: 3.4,
+      fat: 4.3,
+      fiber: 0,
+      sugar: 2.7,
+      sodium: 364,
+      servingSize: "100g",
+      category: "Dairy",
+      verified: true,
+    },
+
+    // Fast Food & Restaurant Items
+    {
+      id: "35",
+      name: "Big Mac",
+      brand: "McDonald's",
+      calories: 563,
+      protein: 25,
+      carbs: 45,
+      fat: 33,
+      fiber: 3,
+      sugar: 9,
+      sodium: 1040,
+      servingSize: "1 burger (230g)",
+      category: "Fast Food",
+      verified: true,
+    },
+    {
+      id: "36",
+      name: "Chicken McNuggets",
+      brand: "McDonald's",
+      calories: 259,
+      protein: 13,
+      carbs: 13,
+      fat: 18,
+      fiber: 1,
+      sugar: 0,
+      sodium: 414,
+      servingSize: "6 pieces (96g)",
+      category: "Fast Food",
+      verified: true,
+    },
+    {
+      id: "37",
+      name: "Whopper",
+      brand: "Burger King",
+      calories: 657,
+      protein: 28,
+      carbs: 49,
+      fat: 40,
+      fiber: 2,
+      sugar: 11,
+      sodium: 980,
+      servingSize: "1 burger (290g)",
+      category: "Fast Food",
+      verified: true,
+    },
+    {
+      id: "38",
+      name: "Pizza Slice",
+      brand: "Domino's Pepperoni",
+      calories: 298,
+      protein: 13,
+      carbs: 35,
+      fat: 12,
+      fiber: 2,
+      sugar: 4,
+      sodium: 825,
+      servingSize: "1 slice (106g)",
+      category: "Fast Food",
+      verified: true,
+    },
+
+    // Beverages
+    {
+      id: "39",
+      name: "Coffee",
+      brand: "Black",
+      calories: 2,
+      protein: 0.3,
+      carbs: 0,
+      fat: 0,
+      fiber: 0,
+      sugar: 0,
+      sodium: 5,
+      servingSize: "1 cup (240ml)",
+      category: "Beverages",
+      verified: true,
+    },
+    {
+      id: "40",
+      name: "Green Tea",
+      brand: "Brewed",
+      calories: 2,
+      protein: 0.5,
+      carbs: 0,
+      fat: 0,
+      fiber: 0,
+      sugar: 0,
+      sodium: 2,
+      servingSize: "1 cup (240ml)",
+      category: "Beverages",
+      verified: true,
+    },
+    {
+      id: "41",
+      name: "Orange Juice",
+      brand: "Fresh",
+      calories: 112,
+      protein: 1.7,
+      carbs: 26,
+      fat: 0.5,
+      fiber: 0.5,
+      sugar: 21,
+      sodium: 2,
+      servingSize: "1 cup (248ml)",
+      category: "Beverages",
+      verified: true,
+    },
+    {
+      id: "42",
+      name: "Coca Cola",
+      brand: "Regular",
+      calories: 140,
+      protein: 0,
+      carbs: 39,
+      fat: 0,
+      fiber: 0,
+      sugar: 39,
+      sodium: 34,
+      servingSize: "12 fl oz (355ml)",
+      category: "Beverages",
+      verified: true,
+    },
+
+    // Snacks & Processed Foods
+    {
+      id: "43",
+      name: "Potato Chips",
+      brand: "Lay's Classic",
+      calories: 536,
+      protein: 7,
+      carbs: 50,
+      fat: 35,
+      fiber: 4.8,
+      sugar: 0.3,
+      sodium: 525,
+      servingSize: "100g",
+      category: "Snacks",
+      verified: true,
+    },
+    {
+      id: "44",
+      name: "Dark Chocolate",
+      brand: "70% Cacao",
+      calories: 598,
+      protein: 8,
+      carbs: 46,
+      fat: 43,
+      fiber: 11,
+      sugar: 24,
+      sodium: 6,
+      servingSize: "100g",
+      category: "Snacks",
+      verified: true,
+    },
+    {
+      id: "45",
+      name: "Granola Bar",
+      brand: "Nature Valley",
+      calories: 190,
+      protein: 4,
+      carbs: 29,
+      fat: 7,
+      fiber: 2,
+      sugar: 11,
+      sodium: 160,
+      servingSize: "2 bars (42g)",
+      category: "Snacks",
+      verified: true,
+    },
+  ]
+
+  // Event handlers
   useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 50)
@@ -201,16 +942,16 @@ export default function CalorieTrackLanding() {
   }, [])
 
   // Enhanced Calorie Calculator Functions
-  const calculateBMR = (data: CalorieCalculatorData): number => {
-    // Mifflin-St Jeor Equation (more accurate than Harris-Benedict)
+  const calculateBMR = useCallback((data: CalorieCalculatorData): number => {
+    // Mifflin-St Jeor Equation (most accurate)
     if (data.gender === "male") {
       return 10 * data.weight + 6.25 * data.height - 5 * data.age + 5
     } else {
       return 10 * data.weight + 6.25 * data.height - 5 * data.age - 161
     }
-  }
+  }, [])
 
-  const calculateTDEE = (bmr: number, activityLevel: string): number => {
+  const calculateTDEE = useCallback((bmr: number, activityLevel: string): number => {
     const activityMultipliers = {
       sedentary: 1.2, // Little to no exercise
       light: 1.375, // Light exercise 1-3 days/week
@@ -219,24 +960,27 @@ export default function CalorieTrackLanding() {
       very_active: 1.9, // Very heavy exercise, physical job
     }
     return bmr * activityMultipliers[activityLevel as keyof typeof activityMultipliers]
-  }
+  }, [])
 
-  const calculateGoalCalories = (tdee: number, goal: string, currentWeight: number, goalWeight?: number): number => {
-    switch (goal) {
-      case "lose":
-        // Safe weight loss: 0.5-1kg per week = 500-1000 calorie deficit
-        return Math.max(tdee - 750, 1200) // Never go below 1200 calories
-      case "gain":
-        // Safe weight gain: 0.5kg per week = 500 calorie surplus
-        return tdee + 500
-      case "maintain":
-      default:
-        return tdee
-    }
-  }
+  const calculateGoalCalories = useCallback(
+    (tdee: number, goal: string, currentWeight: number, goalWeight?: number): number => {
+      switch (goal) {
+        case "lose":
+          // Safe weight loss: 0.5-1kg per week = 500-1000 calorie deficit
+          return Math.max(tdee - 750, 1200) // Never go below 1200 calories
+        case "gain":
+          // Safe weight gain: 0.5kg per week = 500 calorie surplus
+          return tdee + 500
+        case "maintain":
+        default:
+          return tdee
+      }
+    },
+    [],
+  )
 
-  const calculateMacros = (calories: number, goal: string) => {
-    let proteinPercentage, carbPercentage, fatPercentage
+  const calculateMacros = useCallback((calories: number, goal: string) => {
+    let proteinPercentage: number, carbPercentage: number, fatPercentage: number
 
     switch (goal) {
       case "lose":
@@ -281,16 +1025,32 @@ export default function CalorieTrackLanding() {
         percentage: Math.round(fatPercentage * 100),
       },
     }
-  }
+  }, [])
 
-  const calculateTimeline = (currentWeight: number, goalWeight: number, goal: string) => {
+  const calculateTimeline = useCallback((currentWeight: number, goalWeight: number, goal: string) => {
     const weightDifference = Math.abs(goalWeight - currentWeight)
     const safeWeeklyChange = 0.5 // kg per week
     const weeks = Math.ceil(weightDifference / safeWeeklyChange)
     const monthlyWeightChange = safeWeeklyChange * 4.33 // average weeks per month
 
     return { weeks, monthlyWeightChange }
-  }
+  }, [])
+
+  const calculateWaterIntake = useCallback((weight: number, activityLevel: string): number => {
+    // Base water intake: 35ml per kg of body weight
+    const baseWater = (weight * 35) / 1000 // Convert to liters
+
+    // Add extra water based on activity level
+    const activityMultipliers = {
+      sedentary: 1,
+      light: 1.1,
+      moderate: 1.2,
+      active: 1.3,
+      very_active: 1.4,
+    }
+
+    return Math.round(baseWater * activityMultipliers[activityLevel as keyof typeof activityMultipliers] * 10) / 10
+  }, [])
 
   const handleCalculateCalories = async () => {
     setIsCalculating(true)
@@ -312,6 +1072,7 @@ export default function CalorieTrackLanding() {
       calculatorData.weightGoal || calculatorData.weight,
       calculatorData.goal,
     )
+    const waterIntake = calculateWaterIntake(calculatorData.weight, calculatorData.activityLevel)
 
     setCalculatorResults({
       bmr: Math.round(bmr),
@@ -319,34 +1080,85 @@ export default function CalorieTrackLanding() {
       goalCalories: Math.round(goalCalories),
       macros,
       timeline,
+      waterIntake,
     })
 
     setIsCalculating(false)
   }
 
-  // Mock food search
-  const handleFoodSearch = async (query: string) => {
+  // Enhanced food search
+  const handleFoodSearch = useCallback(async (query: string) => {
     if (!query.trim()) {
       setSearchResults([])
       return
     }
 
     setIsSearching(true)
-    await new Promise((resolve) => setTimeout(resolve, 800))
+    await new Promise((resolve) => setTimeout(resolve, 500))
 
-    const mockResults = [
-      { name: "Apple (Medium)", calories: 95, protein: 0.5, carbs: 25, fat: 0.3, fiber: 4.4, sugar: 19 },
-      { name: "Banana (Large)", calories: 121, protein: 1.5, carbs: 31, fat: 0.4, fiber: 3.5, sugar: 17 },
-      { name: "Chicken Breast (100g)", calories: 165, protein: 31, carbs: 0, fat: 3.6, fiber: 0, sugar: 0 },
-      { name: "Brown Rice (1 cup cooked)", calories: 216, protein: 5, carbs: 45, fat: 1.8, fiber: 3.5, sugar: 0.7 },
-      { name: "Broccoli (1 cup)", calories: 25, protein: 3, carbs: 5, fat: 0.3, fiber: 2.3, sugar: 1.5 },
-      { name: "Salmon (100g)", calories: 208, protein: 25, carbs: 0, fat: 12, fiber: 0, sugar: 0 },
-      { name: "Avocado (Medium)", calories: 234, protein: 2.9, carbs: 12, fat: 21, fiber: 10, sugar: 1 },
-      { name: "Greek Yogurt (1 cup)", calories: 130, protein: 23, carbs: 9, fat: 0.4, fiber: 0, sugar: 9 },
-    ].filter((food) => food.name.toLowerCase().includes(query.toLowerCase()))
+    const results = foodDatabase
+      .filter(
+        (food) =>
+          food.name.toLowerCase().includes(query.toLowerCase()) ||
+          food.brand?.toLowerCase().includes(query.toLowerCase()) ||
+          food.category.toLowerCase().includes(query.toLowerCase()),
+      )
+      .slice(0, 10) // Limit to 10 results
 
-    setSearchResults(mockResults)
+    setSearchResults(results)
     setIsSearching(false)
+  }, [])
+
+  // Calorie tracking functions
+  const addFoodToLog = (food: FoodItem, quantity = 1) => {
+    const loggedFood: LoggedFood = {
+      id: Date.now().toString(),
+      food,
+      quantity,
+      meal: selectedMeal,
+      timestamp: new Date(),
+    }
+
+    setDailyLog((prev) => ({
+      ...prev,
+      foods: [...prev.foods, loggedFood],
+    }))
+  }
+
+  const removeFoodFromLog = (foodId: string) => {
+    setDailyLog((prev) => ({
+      ...prev,
+      foods: prev.foods.filter((f) => f.id !== foodId),
+    }))
+  }
+
+  const updateFoodQuantity = (foodId: string, newQuantity: number) => {
+    setDailyLog((prev) => ({
+      ...prev,
+      foods: prev.foods.map((f) => (f.id === foodId ? { ...f, quantity: Math.max(0.1, newQuantity) } : f)),
+    }))
+  }
+
+  const getTotalCalories = () => {
+    return dailyLog.foods.reduce((total, food) => total + food.food.calories * food.quantity, 0)
+  }
+
+  const getTotalMacros = () => {
+    return dailyLog.foods.reduce(
+      (totals, food) => ({
+        protein: totals.protein + food.food.protein * food.quantity,
+        carbs: totals.carbs + food.food.carbs * food.quantity,
+        fat: totals.fat + food.food.fat * food.quantity,
+        fiber: totals.fiber + food.food.fiber * food.quantity,
+      }),
+      { protein: 0, carbs: 0, fat: 0, fiber: 0 },
+    )
+  }
+
+  const getMealCalories = (meal: string) => {
+    return dailyLog.foods
+      .filter((food) => food.meal === meal)
+      .reduce((total, food) => total + food.food.calories * food.quantity, 0)
   }
 
   // Newsletter signup
@@ -397,6 +1209,7 @@ export default function CalorieTrackLanding() {
     setAuthForm({ email: "", password: "", name: "" })
   }
 
+  // Data arrays
   const features = [
     {
       icon: <Search className="w-8 h-8" />,
@@ -700,8 +1513,13 @@ export default function CalorieTrackLanding() {
     { value: "very_active", label: "Very Active", description: "Very heavy exercise, physical job" },
   ]
 
+  const totalCalories = getTotalCalories()
+  const totalMacros = getTotalMacros()
+  const goalCalories = calculatorResults?.goalCalories || 2000
+  const calorieProgress = (totalCalories / goalCalories) * 100
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-gray-900 to-black text-white font-['Inter',sans-serif] overflow-x-hidden relative">
+    <div className="min-h-screen bg-gradient-to-b from-gray-900 to-black text-white font-sans overflow-x-hidden relative">
       {/* Animated Background Elements */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-40 -right-40 w-80 h-80 bg-gradient-to-r from-green-400/20 to-blue-400/20 rounded-full blur-3xl animate-pulse"></div>
@@ -729,7 +1547,7 @@ export default function CalorieTrackLanding() {
             <div className="flex items-center">
               <Link
                 href="/"
-                className="text-2xl font-bold text-white hover:scale-105 transition-all duration-300 group"
+                className="text-xl sm:text-2xl font-bold text-white hover:scale-105 transition-all duration-300 group"
               >
                 Calorie<span className="text-green-400 group-hover:text-green-300">Track</span>
                 <Sparkles className="w-4 h-4 inline ml-1 text-green-400 animate-pulse" />
@@ -737,13 +1555,13 @@ export default function CalorieTrackLanding() {
             </div>
 
             {/* Desktop Menu */}
-            <div className="hidden md:block">
-              <div className="ml-10 flex items-baseline space-x-8">
+            <div className="hidden lg:block">
+              <div className="ml-10 flex items-baseline space-x-6 xl:space-x-8">
                 {["Home", "Features", "Calculator", "Pricing", "Testimonials", "FAQ"].map((item, index) => (
                   <Link
                     key={item}
                     href={`#${item.toLowerCase().replace(" ", "-")}`}
-                    className="text-gray-300 hover:text-green-400 px-3 py-2 text-sm font-medium transition-all duration-300 hover:underline hover:decoration-green-400 hover:underline-offset-4 hover:scale-105 relative group"
+                    className="text-gray-300 hover:text-green-400 px-2 xl:px-3 py-2 text-sm font-medium transition-all duration-300 hover:underline hover:decoration-green-400 hover:underline-offset-4 hover:scale-105 relative group"
                     style={{ animationDelay: `${index * 100}ms` }}
                   >
                     {item}
@@ -753,12 +1571,12 @@ export default function CalorieTrackLanding() {
               </div>
             </div>
 
-            <div className="hidden md:flex items-center space-x-4">
+            <div className="hidden md:flex items-center space-x-2 lg:space-x-4">
               <Dialog open={isLoginOpen} onOpenChange={setIsLoginOpen}>
                 <DialogTrigger asChild>
                   <Button
                     variant="ghost"
-                    className="text-gray-300 hover:text-green-400 hover:bg-green-400/10 transition-all duration-300 hover:scale-105"
+                    className="text-gray-300 hover:text-green-400 hover:bg-green-400/10 transition-all duration-300 hover:scale-105 text-sm px-3 lg:px-4"
                   >
                     Login
                   </Button>
@@ -802,7 +1620,7 @@ export default function CalorieTrackLanding() {
 
               <Dialog open={isSignupOpen} onOpenChange={setIsSignupOpen}>
                 <DialogTrigger asChild>
-                  <Button className="bg-gradient-to-r from-green-400 to-emerald-500 hover:from-green-500 hover:to-emerald-600 text-black font-semibold px-6 py-2 rounded-lg shadow-lg hover:shadow-green-400/25 transition-all duration-300 hover:scale-105">
+                  <Button className="bg-gradient-to-r from-green-400 to-emerald-500 hover:from-green-500 hover:to-emerald-600 text-black font-semibold px-4 lg:px-6 py-2 rounded-lg shadow-lg hover:shadow-green-400/25 transition-all duration-300 hover:scale-105 text-sm">
                     Sign Up
                   </Button>
                 </DialogTrigger>
@@ -846,6 +1664,250 @@ export default function CalorieTrackLanding() {
                       Create Account
                     </Button>
                   </form>
+                </DialogContent>
+              </Dialog>
+
+              {/* Calorie Tracker Button */}
+              <Dialog open={isCalorieLogOpen} onOpenChange={setIsCalorieLogOpen}>
+                <DialogTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className="border-green-400 text-green-400 hover:bg-green-400 hover:text-black transition-all duration-300 hover:scale-105 text-sm px-3 lg:px-4 bg-transparent"
+                  >
+                    <Plus className="w-4 h-4 mr-1 lg:mr-2" />
+                    <span className="hidden sm:inline">Track Food</span>
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="bg-gray-900 border-gray-700 backdrop-blur-md max-w-4xl max-h-[90vh] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle className="text-white flex items-center">
+                      <Calendar className="w-5 h-5 mr-2 text-green-400" />
+                      Daily Calorie Tracker
+                    </DialogTitle>
+                    <DialogDescription className="text-gray-400">
+                      Track your daily food intake and monitor your nutrition goals
+                    </DialogDescription>
+                  </DialogHeader>
+
+                  {/* Daily Summary */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    <Card className="bg-gray-800 border-gray-700">
+                      <CardContent className="p-4">
+                        <div className="text-center">
+                          <div className="text-2xl font-bold text-green-400">{Math.round(totalCalories)}</div>
+                          <div className="text-sm text-gray-400">Calories Consumed</div>
+                          <Progress value={Math.min(calorieProgress, 100)} className="mt-2" />
+                          <div className="text-xs text-gray-500 mt-1">
+                            {Math.round(calorieProgress)}% of {goalCalories} goal
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+
+                    <Card className="bg-gray-800 border-gray-700">
+                      <CardContent className="p-4">
+                        <div className="space-y-2">
+                          <div className="flex justify-between">
+                            <span className="text-blue-400 text-sm">Protein</span>
+                            <span className="text-white font-semibold">{Math.round(totalMacros.protein)}g</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-yellow-400 text-sm">Carbs</span>
+                            <span className="text-white font-semibold">{Math.round(totalMacros.carbs)}g</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-red-400 text-sm">Fat</span>
+                            <span className="text-white font-semibold">{Math.round(totalMacros.fat)}g</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-green-400 text-sm">Fiber</span>
+                            <span className="text-white font-semibold">{Math.round(totalMacros.fiber)}g</span>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+
+                    <Card className="bg-gray-800 border-gray-700">
+                      <CardContent className="p-4">
+                        <div className="text-center">
+                          <div className="text-2xl font-bold text-blue-400">{dailyLog.water}L</div>
+                          <div className="text-sm text-gray-400">Water Intake</div>
+                          <div className="flex justify-center space-x-2 mt-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setDailyLog((prev) => ({ ...prev, water: Math.max(0, prev.water - 0.25) }))
+                              }
+                              className="border-blue-400 text-blue-400 hover:bg-blue-400 hover:text-black"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => setDailyLog((prev) => ({ ...prev, water: prev.water + 0.25 }))}
+                              className="border-blue-400 text-blue-400 hover:bg-blue-400 hover:text-black"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </Button>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+
+                  {/* Food Search */}
+                  <div className="mb-6">
+                    <div className="flex flex-col sm:flex-row gap-4 mb-4">
+                      <div className="relative flex-1">
+                        <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+                        <Input
+                          type="text"
+                          placeholder="Search for food items..."
+                          value={searchQuery}
+                          onChange={(e) => {
+                            setSearchQuery(e.target.value)
+                            handleFoodSearch(e.target.value)
+                          }}
+                          className="pl-10 bg-gray-800 border-gray-600 text-white focus:border-green-400"
+                        />
+                      </div>
+                      <Select value={selectedMeal} onValueChange={(value: any) => setSelectedMeal(value)}>
+                        <SelectTrigger className="w-full sm:w-40 bg-gray-800 border-gray-600 text-white">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="bg-gray-800 border-gray-600">
+                          <SelectItem value="breakfast">Breakfast</SelectItem>
+                          <SelectItem value="lunch">Lunch</SelectItem>
+                          <SelectItem value="dinner">Dinner</SelectItem>
+                          <SelectItem value="snack">Snack</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Search Results */}
+                    {isSearching && (
+                      <div className="text-center py-4">
+                        <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-green-400 mx-auto mb-2"></div>
+                        <p className="text-gray-400 text-sm">Searching...</p>
+                      </div>
+                    )}
+
+                    {searchResults.length > 0 && !isSearching && (
+                      <div className="space-y-2 max-h-60 overflow-y-auto">
+                        {searchResults.map((food) => (
+                          <div
+                            key={food.id}
+                            className="flex items-center justify-between p-3 bg-gray-800 rounded-lg hover:bg-gray-750 transition-colors duration-200"
+                          >
+                            <div className="flex-1">
+                              <div className="flex items-center space-x-2">
+                                <h4 className="font-medium text-white">{food.name}</h4>
+                                {food.verified && <Check className="w-4 h-4 text-green-400" />}
+                                {food.brand && (
+                                  <Badge variant="outline" className="text-xs">
+                                    {food.brand}
+                                  </Badge>
+                                )}
+                              </div>
+                              <p className="text-sm text-gray-400">
+                                {food.servingSize} • {food.calories} cal
+                              </p>
+                              <div className="flex space-x-4 text-xs text-gray-500">
+                                <span>P: {food.protein}g</span>
+                                <span>C: {food.carbs}g</span>
+                                <span>F: {food.fat}g</span>
+                              </div>
+                            </div>
+                            <Button
+                              size="sm"
+                              onClick={() => addFoodToLog(food)}
+                              className="bg-green-400 hover:bg-green-500 text-black"
+                            >
+                              <Plus className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Meal Breakdown */}
+                  <div className="space-y-4">
+                    {["breakfast", "lunch", "dinner", "snack"].map((meal) => (
+                      <Card key={meal} className="bg-gray-800 border-gray-700">
+                        <CardHeader className="pb-3">
+                          <div className="flex justify-between items-center">
+                            <CardTitle className="text-lg capitalize text-white">{meal}</CardTitle>
+                            <div className="text-sm text-gray-400">{Math.round(getMealCalories(meal))} calories</div>
+                          </div>
+                        </CardHeader>
+                        <CardContent>
+                          {dailyLog.foods.filter((f) => f.meal === meal).length === 0 ? (
+                            <p className="text-gray-500 text-sm">No foods logged for {meal}</p>
+                          ) : (
+                            <div className="space-y-2">
+                              {dailyLog.foods
+                                .filter((f) => f.meal === meal)
+                                .map((loggedFood) => (
+                                  <div
+                                    key={loggedFood.id}
+                                    className="flex items-center justify-between p-2 bg-gray-900 rounded"
+                                  >
+                                    <div className="flex-1">
+                                      <div className="font-medium text-white text-sm">{loggedFood.food.name}</div>
+                                      <div className="text-xs text-gray-400">
+                                        {Math.round(loggedFood.food.calories * loggedFood.quantity)} cal •{" "}
+                                        {loggedFood.quantity}x serving
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center space-x-2">
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => updateFoodQuantity(loggedFood.id, loggedFood.quantity - 0.5)}
+                                        className="h-6 w-6 p-0 text-gray-400 hover:text-white"
+                                      >
+                                        <Minus className="w-3 h-3" />
+                                      </Button>
+                                      <span className="text-sm text-white w-8 text-center">{loggedFood.quantity}</span>
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => updateFoodQuantity(loggedFood.id, loggedFood.quantity + 0.5)}
+                                        className="h-6 w-6 p-0 text-gray-400 hover:text-white"
+                                      >
+                                        <Plus className="w-3 h-3" />
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => removeFoodFromLog(loggedFood.id)}
+                                        className="h-6 w-6 p-0 text-red-400 hover:text-red-300"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ))}
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+
+                  {/* Notes */}
+                  <div className="mt-6">
+                    <Label className="text-white font-medium mb-2 block">Daily Notes</Label>
+                    <Textarea
+                      placeholder="Add notes about your day, how you felt, etc..."
+                      value={dailyLog.notes}
+                      onChange={(e) => setDailyLog((prev) => ({ ...prev, notes: e.target.value }))}
+                      className="bg-gray-800 border-gray-600 text-white focus:border-green-400"
+                    />
+                  </div>
                 </DialogContent>
               </Dialog>
             </div>
@@ -897,6 +1959,17 @@ export default function CalorieTrackLanding() {
                 >
                   Sign Up
                 </Button>
+                <Button
+                  variant="outline"
+                  className="border-green-400 text-green-400 hover:bg-green-400 hover:text-black justify-start transition-all duration-300 bg-transparent"
+                  onClick={() => {
+                    setIsCalorieLogOpen(true)
+                    setIsMobileMenuOpen(false)
+                  }}
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Track Food
+                </Button>
               </div>
             </div>
           </div>
@@ -907,25 +1980,25 @@ export default function CalorieTrackLanding() {
       <section
         id="home"
         ref={heroRef}
-        className="relative min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-900 via-gray-800 to-black overflow-hidden"
+        className="relative min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-900 via-gray-800 to-black overflow-hidden pt-16"
       >
         <div className="absolute inset-0 bg-[url('/fitness-texture-dark.png')] opacity-5"></div>
         <div className="absolute inset-0 bg-gradient-to-r from-green-400/5 to-orange-400/5 animate-pulse"></div>
 
         {/* Floating Elements */}
-        <div className="absolute top-20 left-10 w-20 h-20 bg-gradient-to-r from-green-400/20 to-blue-400/20 rounded-full blur-xl animate-bounce delay-1000"></div>
-        <div className="absolute bottom-20 right-10 w-16 h-16 bg-gradient-to-r from-purple-400/20 to-pink-400/20 rounded-full blur-xl animate-bounce delay-2000"></div>
+        <div className="absolute top-20 left-4 lg:left-10 w-16 lg:w-20 h-16 lg:h-20 bg-gradient-to-r from-green-400/20 to-blue-400/20 rounded-full blur-xl animate-bounce delay-1000"></div>
+        <div className="absolute bottom-20 right-4 lg:right-10 w-12 lg:w-16 h-12 lg:h-16 bg-gradient-to-r from-purple-400/20 to-pink-400/20 rounded-full blur-xl animate-bounce delay-2000"></div>
 
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
-          <div className="grid lg:grid-cols-2 gap-12 items-center">
+        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-20">
+          <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
             <div className="text-center lg:text-left" data-animate id="hero-content">
-              <div className="inline-flex items-center px-4 py-2 bg-gradient-to-r from-green-400/10 to-blue-400/10 border border-green-400/20 rounded-full mb-6 backdrop-blur-sm hover:scale-105 transition-transform duration-300">
-                <Zap className="w-4 h-4 text-green-400 mr-2 animate-pulse" />
-                <span className="text-green-400 text-sm font-medium">AI-Powered Nutrition Tracking</span>
-                <Sparkles className="w-4 h-4 text-blue-400 ml-2 animate-pulse delay-500" />
+              <div className="inline-flex items-center px-3 lg:px-4 py-2 bg-gradient-to-r from-green-400/10 to-blue-400/10 border border-green-400/20 rounded-full mb-4 lg:mb-6 backdrop-blur-sm hover:scale-105 transition-transform duration-300">
+                <Zap className="w-3 lg:w-4 h-3 lg:h-4 text-green-400 mr-2 animate-pulse" />
+                <span className="text-green-400 text-xs lg:text-sm font-medium">AI-Powered Nutrition Tracking</span>
+                <Sparkles className="w-3 lg:w-4 h-3 lg:h-4 text-blue-400 ml-2 animate-pulse delay-500" />
               </div>
 
-              <h1 className="text-5xl lg:text-7xl font-bold mb-6 leading-tight">
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-bold mb-4 lg:mb-6 leading-tight">
                 Track Your{" "}
                 <span className="bg-gradient-to-r from-green-400 to-emerald-400 bg-clip-text text-transparent animate-pulse">
                   Calories
@@ -935,27 +2008,27 @@ export default function CalorieTrackLanding() {
                 <span className="bg-gradient-to-r from-orange-400 to-red-400 bg-clip-text text-transparent">Goals</span>
               </h1>
 
-              <p className="text-xl lg:text-2xl text-gray-300 mb-8 leading-relaxed">
+              <p className="text-lg sm:text-xl lg:text-2xl text-gray-300 mb-6 lg:mb-8 leading-relaxed">
                 Instant calorie and macro information for any food. Stay consistent and hit your nutrition targets with
                 AI-powered insights and personalized coaching.
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start mb-8">
+              <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start mb-6 lg:mb-8">
                 <Button
-                  className="bg-gradient-to-r from-green-400 to-emerald-500 hover:from-green-500 hover:to-emerald-600 text-black font-semibold px-8 py-4 text-lg rounded-lg shadow-lg hover:shadow-green-400/50 transition-all duration-300 transform hover:scale-105 group"
+                  className="bg-gradient-to-r from-green-400 to-emerald-500 hover:from-green-500 hover:to-emerald-600 text-black font-semibold px-6 lg:px-8 py-3 lg:py-4 text-base lg:text-lg rounded-lg shadow-lg hover:shadow-green-400/50 transition-all duration-300 transform hover:scale-105 group"
                   onClick={() => setIsSignupOpen(true)}
                 >
                   Start for Free
-                  <ArrowRight className="w-5 h-5 ml-2 group-hover:translate-x-1 transition-transform duration-300" />
+                  <ArrowRight className="w-4 lg:w-5 h-4 lg:h-5 ml-2 group-hover:translate-x-1 transition-transform duration-300" />
                 </Button>
 
                 <Dialog open={isDemoOpen} onOpenChange={setIsDemoOpen}>
                   <DialogTrigger asChild>
                     <Button
                       variant="outline"
-                      className="border-green-400 text-green-400 hover:bg-green-400 hover:text-black font-semibold px-8 py-4 text-lg rounded-lg transition-all duration-300 transform hover:scale-105 bg-transparent backdrop-blur-sm group"
+                      className="border-green-400 text-green-400 hover:bg-green-400 hover:text-black font-semibold px-6 lg:px-8 py-3 lg:py-4 text-base lg:text-lg rounded-lg transition-all duration-300 transform hover:scale-105 bg-transparent backdrop-blur-sm group"
                     >
-                      <Play className="w-5 h-5 mr-2 group-hover:scale-110 transition-transform duration-300" />
+                      <Play className="w-4 lg:w-5 h-4 lg:h-5 mr-2 group-hover:scale-110 transition-transform duration-300" />
                       Watch Demo
                     </Button>
                   </DialogTrigger>
@@ -972,10 +2045,10 @@ export default function CalorieTrackLanding() {
                     <div className="aspect-video bg-gradient-to-br from-gray-800 to-gray-900 rounded-lg flex items-center justify-center relative overflow-hidden">
                       <div className="absolute inset-0 bg-gradient-to-r from-green-400/10 to-blue-400/10 animate-pulse"></div>
                       <div className="text-center z-10">
-                        <div className="w-16 h-16 bg-gradient-to-r from-green-400 to-blue-400 rounded-full flex items-center justify-center mx-auto mb-4 animate-pulse">
-                          <Play className="w-8 h-8 text-black" />
+                        <div className="w-12 lg:w-16 h-12 lg:h-16 bg-gradient-to-r from-green-400 to-blue-400 rounded-full flex items-center justify-center mx-auto mb-4 animate-pulse">
+                          <Play className="w-6 lg:w-8 h-6 lg:h-8 text-black" />
                         </div>
-                        <p className="text-gray-300 text-lg">Interactive demo coming soon!</p>
+                        <p className="text-gray-300 text-base lg:text-lg">Interactive demo coming soon!</p>
                         <p className="text-gray-400 text-sm mt-2">Experience the future of nutrition tracking</p>
                       </div>
                     </div>
@@ -984,7 +2057,7 @@ export default function CalorieTrackLanding() {
               </div>
 
               {/* Animated Stats */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" data-animate id="stats">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4" data-animate id="stats">
                 {stats.map((stat, index) => (
                   <div
                     key={index}
@@ -992,37 +2065,37 @@ export default function CalorieTrackLanding() {
                     style={{ animationDelay: `${index * 200}ms` }}
                   >
                     <div
-                      className={`flex items-center justify-center mb-2 w-12 h-12 mx-auto rounded-full bg-gradient-to-r ${stat.color} p-2 group-hover:shadow-lg transition-all duration-300`}
+                      className={`flex items-center justify-center mb-2 w-10 lg:w-12 h-10 lg:h-12 mx-auto rounded-full bg-gradient-to-r ${stat.color} p-2 group-hover:shadow-lg transition-all duration-300`}
                     >
                       <div className="text-black">{stat.icon}</div>
                     </div>
-                    <div className="text-2xl font-bold text-white group-hover:text-green-400 transition-colors duration-300">
+                    <div className="text-xl lg:text-2xl font-bold text-white group-hover:text-green-400 transition-colors duration-300">
                       {stat.number}
                     </div>
-                    <div className="text-sm text-gray-400">{stat.label}</div>
+                    <div className="text-xs lg:text-sm text-gray-400">{stat.label}</div>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="relative" data-animate id="hero-image">
+            <div className="relative mt-8 lg:mt-0" data-animate id="hero-image">
               <div className="relative z-10 group">
                 <Image
                   src="/meal-logging.png"
                   alt="CalorieTrack app interface"
                   width={500}
                   height={600}
-                  className="rounded-2xl shadow-2xl group-hover:scale-105 transition-transform duration-500"
+                  className="rounded-2xl shadow-2xl group-hover:scale-105 transition-transform duration-500 w-full max-w-md lg:max-w-none mx-auto"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent rounded-2xl"></div>
               </div>
               <div className="absolute -inset-4 bg-gradient-to-r from-green-400 to-orange-400 rounded-2xl blur-2xl opacity-20 animate-pulse group-hover:opacity-30 transition-opacity duration-500"></div>
 
               {/* Floating UI Elements */}
-              <div className="absolute -top-4 -right-4 bg-gradient-to-r from-green-400 to-emerald-500 text-black px-3 py-1 rounded-full text-sm font-semibold animate-bounce delay-1000">
+              <div className="absolute -top-2 lg:-top-4 -right-2 lg:-right-4 bg-gradient-to-r from-green-400 to-emerald-500 text-black px-2 lg:px-3 py-1 rounded-full text-xs lg:text-sm font-semibold animate-bounce delay-1000">
                 95 cal
               </div>
-              <div className="absolute -bottom-4 -left-4 bg-gradient-to-r from-blue-400 to-cyan-500 text-black px-3 py-1 rounded-full text-sm font-semibold animate-bounce delay-2000">
+              <div className="absolute -bottom-2 lg:-bottom-4 -left-2 lg:-left-4 bg-gradient-to-r from-blue-400 to-cyan-500 text-black px-2 lg:px-3 py-1 rounded-full text-xs lg:text-sm font-semibold animate-bounce delay-2000">
                 25g protein
               </div>
             </div>
@@ -1031,22 +2104,22 @@ export default function CalorieTrackLanding() {
       </section>
 
       {/* Interactive Food Search Demo */}
-      <section className="py-20 bg-gradient-to-b from-gray-800/50 to-gray-900/50 backdrop-blur-sm">
+      <section className="py-12 lg:py-20 bg-gradient-to-b from-gray-800/50 to-gray-900/50 backdrop-blur-sm">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8" data-animate id="food-search">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl lg:text-4xl font-bold mb-4">
+          <div className="text-center mb-8 lg:mb-12">
+            <h2 className="text-2xl lg:text-3xl xl:text-4xl font-bold mb-4">
               Try Our{" "}
               <span className="bg-gradient-to-r from-green-400 to-blue-400 bg-clip-text text-transparent">
                 Food Search
               </span>
             </h2>
-            <p className="text-gray-300 text-lg">Search any food and see instant nutrition information</p>
+            <p className="text-gray-300 text-base lg:text-lg">Search any food and see instant nutrition information</p>
           </div>
 
           <Card className="bg-gray-900/50 backdrop-blur-sm rounded-2xl border border-gray-700 hover:border-green-400/50 transition-all duration-500 hover:shadow-lg hover:shadow-green-400/10">
-            <CardContent className="p-8">
+            <CardContent className="p-4 lg:p-8">
               <div className="relative mb-6">
-                <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+                <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 lg:w-5 h-4 lg:h-5" />
                 <Input
                   type="text"
                   placeholder="Try searching for 'apple', 'chicken breast', 'salmon', or 'avocado'..."
@@ -1055,18 +2128,18 @@ export default function CalorieTrackLanding() {
                     setSearchQuery(e.target.value)
                     handleFoodSearch(e.target.value)
                   }}
-                  className="pl-12 pr-4 py-4 text-lg bg-gray-800 border-gray-600 text-white rounded-lg focus:border-green-400 transition-all duration-300 hover:shadow-lg hover:shadow-green-400/10"
+                  className="pl-10 lg:pl-12 pr-4 py-3 lg:py-4 text-base lg:text-lg bg-gray-800 border-gray-600 text-white rounded-lg focus:border-green-400 transition-all duration-300 hover:shadow-lg hover:shadow-green-400/10"
                 />
                 {isSearching && (
                   <div className="absolute right-4 top-1/2 transform -translate-y-1/2">
-                    <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-green-400"></div>
+                    <div className="animate-spin rounded-full h-4 lg:h-5 w-4 lg:w-5 border-b-2 border-green-400"></div>
                   </div>
                 )}
               </div>
 
               {isSearching && (
                 <div className="text-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-green-400 mx-auto mb-4"></div>
+                  <div className="animate-spin rounded-full h-6 lg:h-8 w-6 lg:w-8 border-b-2 border-green-400 mx-auto mb-4"></div>
                   <p className="text-gray-400">Searching our database of 2M+ foods...</p>
                 </div>
               )}
@@ -1075,44 +2148,52 @@ export default function CalorieTrackLanding() {
                 <div className="space-y-3">
                   {searchResults.map((food, index) => (
                     <div
-                      key={index}
-                      className="flex items-center justify-between p-4 bg-gradient-to-r from-gray-800 to-gray-800/50 rounded-lg hover:from-gray-750 hover:to-gray-750/50 transition-all duration-300 hover:scale-105 hover:shadow-lg group"
+                      key={food.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between p-3 lg:p-4 bg-gradient-to-r from-gray-800 to-gray-800/50 rounded-lg hover:from-gray-750 hover:to-gray-750/50 transition-all duration-300 hover:scale-105 hover:shadow-lg group"
                       style={{ animationDelay: `${index * 100}ms` }}
                     >
-                      <div className="flex items-center">
-                        <div className="w-12 h-12 bg-gradient-to-r from-green-400 to-blue-400 rounded-full flex items-center justify-center mr-4 group-hover:scale-110 transition-transform duration-300">
-                          <Apple className="w-6 h-6 text-black" />
+                      <div className="flex items-center mb-3 sm:mb-0">
+                        <div className="w-10 lg:w-12 h-10 lg:h-12 bg-gradient-to-r from-green-400 to-blue-400 rounded-full flex items-center justify-center mr-3 lg:mr-4 group-hover:scale-110 transition-transform duration-300 flex-shrink-0">
+                          <Apple className="w-5 lg:w-6 h-5 lg:h-6 text-black" />
                         </div>
                         <div>
-                          <h3 className="font-semibold text-white group-hover:text-green-400 transition-colors duration-300">
-                            {food.name}
-                          </h3>
-                          <p className="text-sm text-gray-400">Verified nutrition data</p>
+                          <div className="flex items-center space-x-2 mb-1">
+                            <h3 className="font-semibold text-white group-hover:text-green-400 transition-colors duration-300 text-sm lg:text-base">
+                              {food.name}
+                            </h3>
+                            {food.verified && <Check className="w-3 lg:w-4 h-3 lg:h-4 text-green-400" />}
+                            {food.brand && (
+                              <Badge variant="outline" className="text-xs border-gray-600 text-gray-400">
+                                {food.brand}
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-xs lg:text-sm text-gray-400">{food.servingSize}</p>
                         </div>
                       </div>
-                      <div className="grid grid-cols-2 lg:grid-cols-6 gap-4 text-center">
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 lg:gap-4 text-center">
                         <div>
-                          <div className="text-green-400 font-bold text-lg">{food.calories}</div>
-                          <div className="text-xs text-gray-400">Calories</div>
+                          <div className="text-green-400 font-bold text-sm lg:text-lg">{food.calories}</div>
+                          <div className="text-xs text-gray-400">Cal</div>
                         </div>
                         <div>
-                          <div className="text-blue-400 font-bold text-lg">{food.protein}g</div>
+                          <div className="text-blue-400 font-bold text-sm lg:text-lg">{food.protein}g</div>
                           <div className="text-xs text-gray-400">Protein</div>
                         </div>
                         <div>
-                          <div className="text-yellow-400 font-bold text-lg">{food.carbs}g</div>
+                          <div className="text-yellow-400 font-bold text-sm lg:text-lg">{food.carbs}g</div>
                           <div className="text-xs text-gray-400">Carbs</div>
                         </div>
                         <div>
-                          <div className="text-red-400 font-bold text-lg">{food.fat}g</div>
+                          <div className="text-red-400 font-bold text-sm lg:text-lg">{food.fat}g</div>
                           <div className="text-xs text-gray-400">Fat</div>
                         </div>
                         <div>
-                          <div className="text-purple-400 font-bold text-lg">{food.fiber}g</div>
+                          <div className="text-purple-400 font-bold text-sm lg:text-lg">{food.fiber}g</div>
                           <div className="text-xs text-gray-400">Fiber</div>
                         </div>
                         <div>
-                          <div className="text-pink-400 font-bold text-lg">{food.sugar}g</div>
+                          <div className="text-pink-400 font-bold text-sm lg:text-lg">{food.sugar}g</div>
                           <div className="text-xs text-gray-400">Sugar</div>
                         </div>
                       </div>
@@ -1123,8 +2204,8 @@ export default function CalorieTrackLanding() {
 
               {searchQuery && searchResults.length === 0 && !isSearching && (
                 <div className="text-center py-8">
-                  <div className="w-16 h-16 bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <Search className="w-8 h-8 text-gray-400" />
+                  <div className="w-12 lg:w-16 h-12 lg:h-16 bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Search className="w-6 lg:w-8 h-6 lg:h-8 text-gray-400" />
                   </div>
                   <p className="text-gray-400">No results found. Try a different search term.</p>
                   <p className="text-gray-500 text-sm mt-2">Our AI is constantly learning new foods!</p>
@@ -1136,33 +2217,33 @@ export default function CalorieTrackLanding() {
       </section>
 
       {/* Enhanced Calorie Calculator */}
-      <section id="calculator" className="py-20 bg-gradient-to-b from-gray-900 to-black" data-animate>
+      <section id="calculator" className="py-12 lg:py-20 bg-gradient-to-b from-gray-900 to-black" data-animate>
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl lg:text-4xl font-bold mb-4">
-              <Calculator className="w-8 h-8 inline mr-3 text-green-400" />
+          <div className="text-center mb-8 lg:mb-12">
+            <h2 className="text-2xl lg:text-3xl xl:text-4xl font-bold mb-4">
+              <Calculator className="w-6 lg:w-8 h-6 lg:h-8 inline mr-3 text-green-400" />
               Advanced{" "}
               <span className="bg-gradient-to-r from-green-400 to-blue-400 bg-clip-text text-transparent">
                 Calorie Calculator
               </span>
             </h2>
-            <p className="text-gray-300 text-lg">Get your personalized daily calorie and macro targets</p>
+            <p className="text-gray-300 text-base lg:text-lg">Get your personalized daily calorie and macro targets</p>
             <p className="text-gray-400 text-sm mt-2">Based on the scientifically-proven Mifflin-St Jeor equation</p>
           </div>
 
           <Card className="bg-gradient-to-br from-gray-800/50 to-gray-900/50 border-gray-700 backdrop-blur-sm hover:shadow-lg hover:shadow-green-400/10 transition-all duration-500">
-            <CardContent className="p-8">
-              <div className="grid lg:grid-cols-2 gap-8">
+            <CardContent className="p-4 lg:p-8">
+              <div className="grid lg:grid-cols-2 gap-6 lg:gap-8">
                 {/* Calculator Inputs */}
-                <div className="space-y-6">
-                  <h3 className="text-2xl font-bold text-white mb-6 flex items-center">
-                    <Flame className="w-6 h-6 mr-2 text-orange-400" />
+                <div className="space-y-4 lg:space-y-6">
+                  <h3 className="text-xl lg:text-2xl font-bold text-white mb-4 lg:mb-6 flex items-center">
+                    <Flame className="w-5 lg:w-6 h-5 lg:h-6 mr-2 text-orange-400" />
                     Your Information
                   </h3>
 
-                  <div className="grid md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <Label className="text-white font-medium mb-3 block">Age</Label>
+                      <Label className="text-white font-medium mb-3 block text-sm lg:text-base">Age</Label>
                       <Input
                         type="number"
                         value={calculatorData.age}
@@ -1175,7 +2256,7 @@ export default function CalorieTrackLanding() {
                       />
                     </div>
                     <div>
-                      <Label className="text-white font-medium mb-3 block">Gender</Label>
+                      <Label className="text-white font-medium mb-3 block text-sm lg:text-base">Gender</Label>
                       <Select
                         value={calculatorData.gender}
                         onValueChange={(value: "male" | "female") =>
@@ -1193,9 +2274,9 @@ export default function CalorieTrackLanding() {
                     </div>
                   </div>
 
-                  <div className="grid md:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <Label className="text-white font-medium mb-3 block">Height (cm)</Label>
+                      <Label className="text-white font-medium mb-3 block text-sm lg:text-base">Height (cm)</Label>
                       <Input
                         type="number"
                         value={calculatorData.height}
@@ -1208,7 +2289,7 @@ export default function CalorieTrackLanding() {
                       />
                     </div>
                     <div>
-                      <Label className="text-white font-medium mb-3 block">Weight (kg)</Label>
+                      <Label className="text-white font-medium mb-3 block text-sm lg:text-base">Weight (kg)</Label>
                       <Input
                         type="number"
                         value={calculatorData.weight}
@@ -1223,7 +2304,7 @@ export default function CalorieTrackLanding() {
                   </div>
 
                   <div>
-                    <Label className="text-white font-medium mb-3 block">Activity Level</Label>
+                    <Label className="text-white font-medium mb-3 block text-sm lg:text-base">Activity Level</Label>
                     <RadioGroup
                       value={calculatorData.activityLevel}
                       onValueChange={(value) => setCalculatorData({ ...calculatorData, activityLevel: value as any })}
@@ -1240,8 +2321,8 @@ export default function CalorieTrackLanding() {
                             className="border-green-400 text-green-400"
                           />
                           <Label htmlFor={level.value} className="flex-1 cursor-pointer">
-                            <div className="font-medium text-white">{level.label}</div>
-                            <div className="text-sm text-gray-400">{level.description}</div>
+                            <div className="font-medium text-white text-sm lg:text-base">{level.label}</div>
+                            <div className="text-xs lg:text-sm text-gray-400">{level.description}</div>
                           </Label>
                         </div>
                       ))}
@@ -1249,35 +2330,35 @@ export default function CalorieTrackLanding() {
                   </div>
 
                   <div>
-                    <Label className="text-white font-medium mb-3 block">Goal</Label>
+                    <Label className="text-white font-medium mb-3 block text-sm lg:text-base">Goal</Label>
                     <RadioGroup
                       value={calculatorData.goal}
                       onValueChange={(value) => setCalculatorData({ ...calculatorData, goal: value as any })}
-                      className="grid grid-cols-3 gap-4"
+                      className="grid grid-cols-1 sm:grid-cols-3 gap-4"
                     >
-                      <div className="flex items-center space-x-2 p-4 rounded-lg bg-gray-800/50 hover:bg-gray-800 transition-colors duration-300">
+                      <div className="flex items-center space-x-2 p-3 lg:p-4 rounded-lg bg-gray-800/50 hover:bg-gray-800 transition-colors duration-300">
                         <RadioGroupItem value="lose" id="lose" className="border-red-400 text-red-400" />
                         <Label htmlFor="lose" className="cursor-pointer">
-                          <div className="font-medium text-white flex items-center">
-                            <TrendingDown className="w-4 h-4 mr-1 text-red-400" />
+                          <div className="font-medium text-white flex items-center text-sm lg:text-base">
+                            <TrendingDown className="w-3 lg:w-4 h-3 lg:h-4 mr-1 text-red-400" />
                             Lose Weight
                           </div>
                         </Label>
                       </div>
-                      <div className="flex items-center space-x-2 p-4 rounded-lg bg-gray-800/50 hover:bg-gray-800 transition-colors duration-300">
+                      <div className="flex items-center space-x-2 p-3 lg:p-4 rounded-lg bg-gray-800/50 hover:bg-gray-800 transition-colors duration-300">
                         <RadioGroupItem value="maintain" id="maintain" className="border-green-400 text-green-400" />
                         <Label htmlFor="maintain" className="cursor-pointer">
-                          <div className="font-medium text-white flex items-center">
-                            <Target className="w-4 h-4 mr-1 text-green-400" />
+                          <div className="font-medium text-white flex items-center text-sm lg:text-base">
+                            <Target className="w-3 lg:w-4 h-3 lg:h-4 mr-1 text-green-400" />
                             Maintain
                           </div>
                         </Label>
                       </div>
-                      <div className="flex items-center space-x-2 p-4 rounded-lg bg-gray-800/50 hover:bg-gray-800 transition-colors duration-300">
+                      <div className="flex items-center space-x-2 p-3 lg:p-4 rounded-lg bg-gray-800/50 hover:bg-gray-800 transition-colors duration-300">
                         <RadioGroupItem value="gain" id="gain" className="border-blue-400 text-blue-400" />
                         <Label htmlFor="gain" className="cursor-pointer">
-                          <div className="font-medium text-white flex items-center">
-                            <TrendingUp className="w-4 h-4 mr-1 text-blue-400" />
+                          <div className="font-medium text-white flex items-center text-sm lg:text-base">
+                            <TrendingUp className="w-3 lg:w-4 h-3 lg:h-4 mr-1 text-blue-400" />
                             Gain Weight
                           </div>
                         </Label>
@@ -1287,7 +2368,9 @@ export default function CalorieTrackLanding() {
 
                   {calculatorData.goal !== "maintain" && (
                     <div>
-                      <Label className="text-white font-medium mb-3 block">Target Weight (kg)</Label>
+                      <Label className="text-white font-medium mb-3 block text-sm lg:text-base">
+                        Target Weight (kg)
+                      </Label>
                       <Input
                         type="number"
                         value={calculatorData.weightGoal}
@@ -1301,19 +2384,37 @@ export default function CalorieTrackLanding() {
                     </div>
                   )}
 
+                  <div>
+                    <Label className="text-white font-medium mb-3 block text-sm lg:text-base">
+                      Body Fat % (Optional)
+                    </Label>
+                    <Input
+                      type="number"
+                      value={calculatorData.bodyFat}
+                      onChange={(e) =>
+                        setCalculatorData({ ...calculatorData, bodyFat: Number.parseInt(e.target.value) || 0 })
+                      }
+                      className="bg-gray-800 border-gray-600 text-white focus:border-green-400 transition-colors duration-300"
+                      min="5"
+                      max="50"
+                      placeholder="15"
+                    />
+                    <p className="text-xs text-gray-500 mt-1">For more accurate lean body mass calculations</p>
+                  </div>
+
                   <Button
                     onClick={handleCalculateCalories}
                     disabled={isCalculating}
-                    className="w-full bg-gradient-to-r from-green-400 to-blue-500 hover:from-green-500 hover:to-blue-600 text-black font-semibold py-4 text-lg transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-green-400/25"
+                    className="w-full bg-gradient-to-r from-green-400 to-blue-500 hover:from-green-500 hover:to-blue-600 text-black font-semibold py-3 lg:py-4 text-base lg:text-lg transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-green-400/25"
                   >
                     {isCalculating ? (
                       <div className="flex items-center justify-center">
-                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-black mr-2"></div>
+                        <div className="animate-spin rounded-full h-4 lg:h-5 w-4 lg:w-5 border-b-2 border-black mr-2"></div>
                         Calculating...
                       </div>
                     ) : (
                       <>
-                        <Calculator className="w-5 h-5 mr-2" />
+                        <Calculator className="w-4 lg:w-5 h-4 lg:h-5 mr-2" />
                         Calculate My Calories
                       </>
                     )}
@@ -1321,53 +2422,72 @@ export default function CalorieTrackLanding() {
                 </div>
 
                 {/* Results */}
-                <div className="bg-gradient-to-br from-gray-900 to-black rounded-lg p-6 border border-gray-700">
-                  <h3 className="text-2xl font-bold text-white mb-6 flex items-center">
-                    <BarChart3 className="w-6 h-6 mr-2 text-green-400" />
+                <div className="bg-gradient-to-br from-gray-900 to-black rounded-lg p-4 lg:p-6 border border-gray-700">
+                  <h3 className="text-xl lg:text-2xl font-bold text-white mb-4 lg:mb-6 flex items-center">
+                    <BarChart3 className="w-5 lg:w-6 h-5 lg:h-6 mr-2 text-green-400" />
                     Your Results
                   </h3>
 
                   {calculatorResults ? (
-                    <div className="space-y-6">
+                    <div className="space-y-4 lg:space-y-6">
                       {/* Main Metrics */}
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="bg-gradient-to-r from-blue-400/10 to-cyan-400/10 p-4 rounded-lg border border-blue-400/20">
-                          <div className="text-blue-400 text-sm font-medium mb-1">BMR (Base Metabolic Rate)</div>
-                          <div className="text-2xl font-bold text-white">{calculatorResults.bmr}</div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="bg-gradient-to-r from-blue-400/10 to-cyan-400/10 p-3 lg:p-4 rounded-lg border border-blue-400/20">
+                          <div className="text-blue-400 text-xs lg:text-sm font-medium mb-1">
+                            BMR (Base Metabolic Rate)
+                          </div>
+                          <div className="text-xl lg:text-2xl font-bold text-white">{calculatorResults.bmr}</div>
                           <div className="text-xs text-gray-400">calories/day at rest</div>
                         </div>
-                        <div className="bg-gradient-to-r from-green-400/10 to-emerald-400/10 p-4 rounded-lg border border-green-400/20">
-                          <div className="text-green-400 text-sm font-medium mb-1">TDEE (Total Daily Energy)</div>
-                          <div className="text-2xl font-bold text-white">{calculatorResults.tdee}</div>
+                        <div className="bg-gradient-to-r from-green-400/10 to-emerald-400/10 p-3 lg:p-4 rounded-lg border border-green-400/20">
+                          <div className="text-green-400 text-xs lg:text-sm font-medium mb-1">
+                            TDEE (Total Daily Energy)
+                          </div>
+                          <div className="text-xl lg:text-2xl font-bold text-white">{calculatorResults.tdee}</div>
                           <div className="text-xs text-gray-400">calories/day with activity</div>
                         </div>
                       </div>
 
                       {/* Goal Calories */}
-                      <div className="bg-gradient-to-r from-orange-400/10 to-red-400/10 p-6 rounded-lg border border-orange-400/20 text-center">
-                        <div className="text-orange-400 text-lg font-medium mb-2">Your Daily Calorie Target</div>
-                        <div className="text-4xl font-bold text-white mb-2">{calculatorResults.goalCalories}</div>
-                        <div className="text-sm text-gray-400">
+                      <div className="bg-gradient-to-r from-orange-400/10 to-red-400/10 p-4 lg:p-6 rounded-lg border border-orange-400/20 text-center">
+                        <div className="text-orange-400 text-base lg:text-lg font-medium mb-2">
+                          Your Daily Calorie Target
+                        </div>
+                        <div className="text-3xl lg:text-4xl font-bold text-white mb-2">
+                          {calculatorResults.goalCalories}
+                        </div>
+                        <div className="text-xs lg:text-sm text-gray-400">
                           {calculatorData.goal === "lose" && "For healthy weight loss (0.5kg/week)"}
                           {calculatorData.goal === "gain" && "For healthy weight gain (0.5kg/week)"}
                           {calculatorData.goal === "maintain" && "To maintain current weight"}
                         </div>
                       </div>
 
+                      {/* Water Intake */}
+                      <div className="bg-gradient-to-r from-blue-400/10 to-cyan-400/10 p-3 lg:p-4 rounded-lg border border-blue-400/20 text-center">
+                        <div className="text-blue-400 text-sm lg:text-base font-medium mb-1">Daily Water Intake</div>
+                        <div className="text-2xl lg:text-3xl font-bold text-white">
+                          {calculatorResults.waterIntake}L
+                        </div>
+                        <div className="text-xs text-gray-400">Based on your weight and activity level</div>
+                      </div>
+
                       {/* Macros Breakdown */}
                       <div>
-                        <h4 className="text-lg font-semibold text-white mb-4 flex items-center">
-                          <PieChart className="w-5 h-5 mr-2 text-purple-400" />
+                        <h4 className="text-base lg:text-lg font-semibold text-white mb-4 flex items-center">
+                          <PieChart className="w-4 lg:w-5 h-4 lg:h-5 mr-2 text-purple-400" />
                           Macro Breakdown
                         </h4>
                         <div className="space-y-3">
                           <div className="flex items-center justify-between p-3 bg-blue-400/10 rounded-lg border border-blue-400/20">
                             <div className="flex items-center">
-                              <div className="w-4 h-4 bg-blue-400 rounded-full mr-3"></div>
-                              <span className="text-white font-medium">Protein</span>
+                              <div className="w-3 lg:w-4 h-3 lg:h-4 bg-blue-400 rounded-full mr-3"></div>
+                              <span className="text-white font-medium text-sm lg:text-base">Protein</span>
                             </div>
                             <div className="text-right">
-                              <div className="text-blue-400 font-bold">{calculatorResults.macros.protein.grams}g</div>
+                              <div className="text-blue-400 font-bold text-sm lg:text-base">
+                                {calculatorResults.macros.protein.grams}g
+                              </div>
                               <div className="text-xs text-gray-400">
                                 {calculatorResults.macros.protein.percentage}%
                               </div>
@@ -1375,21 +2495,25 @@ export default function CalorieTrackLanding() {
                           </div>
                           <div className="flex items-center justify-between p-3 bg-yellow-400/10 rounded-lg border border-yellow-400/20">
                             <div className="flex items-center">
-                              <div className="w-4 h-4 bg-yellow-400 rounded-full mr-3"></div>
-                              <span className="text-white font-medium">Carbs</span>
+                              <div className="w-3 lg:w-4 h-3 lg:h-4 bg-yellow-400 rounded-full mr-3"></div>
+                              <span className="text-white font-medium text-sm lg:text-base">Carbs</span>
                             </div>
                             <div className="text-right">
-                              <div className="text-yellow-400 font-bold">{calculatorResults.macros.carbs.grams}g</div>
+                              <div className="text-yellow-400 font-bold text-sm lg:text-base">
+                                {calculatorResults.macros.carbs.grams}g
+                              </div>
                               <div className="text-xs text-gray-400">{calculatorResults.macros.carbs.percentage}%</div>
                             </div>
                           </div>
                           <div className="flex items-center justify-between p-3 bg-red-400/10 rounded-lg border border-red-400/20">
                             <div className="flex items-center">
-                              <div className="w-4 h-4 bg-red-400 rounded-full mr-3"></div>
-                              <span className="text-white font-medium">Fat</span>
+                              <div className="w-3 lg:w-4 h-3 lg:h-4 bg-red-400 rounded-full mr-3"></div>
+                              <span className="text-white font-medium text-sm lg:text-base">Fat</span>
                             </div>
                             <div className="text-right">
-                              <div className="text-red-400 font-bold">{calculatorResults.macros.fat.grams}g</div>
+                              <div className="text-red-400 font-bold text-sm lg:text-base">
+                                {calculatorResults.macros.fat.grams}g
+                              </div>
                               <div className="text-xs text-gray-400">{calculatorResults.macros.fat.percentage}%</div>
                             </div>
                           </div>
@@ -1398,18 +2522,20 @@ export default function CalorieTrackLanding() {
 
                       {/* Timeline */}
                       {calculatorData.goal !== "maintain" && calculatorData.weightGoal && (
-                        <div className="bg-gradient-to-r from-purple-400/10 to-pink-400/10 p-4 rounded-lg border border-purple-400/20">
-                          <h4 className="text-purple-400 font-medium mb-2 flex items-center">
-                            <Clock className="w-4 h-4 mr-2" />
+                        <div className="bg-gradient-to-r from-purple-400/10 to-pink-400/10 p-3 lg:p-4 rounded-lg border border-purple-400/20">
+                          <h4 className="text-purple-400 font-medium mb-2 flex items-center text-sm lg:text-base">
+                            <Clock className="w-3 lg:w-4 h-3 lg:h-4 mr-2" />
                             Timeline to Goal
                           </h4>
                           <div className="grid grid-cols-2 gap-4 text-center">
                             <div>
-                              <div className="text-2xl font-bold text-white">{calculatorResults.timeline.weeks}</div>
+                              <div className="text-xl lg:text-2xl font-bold text-white">
+                                {calculatorResults.timeline.weeks}
+                              </div>
                               <div className="text-xs text-gray-400">weeks to goal</div>
                             </div>
                             <div>
-                              <div className="text-2xl font-bold text-white">
+                              <div className="text-xl lg:text-2xl font-bold text-white">
                                 {calculatorResults.timeline.monthlyWeightChange.toFixed(1)}kg
                               </div>
                               <div className="text-xs text-gray-400">per month</div>
@@ -1423,30 +2549,30 @@ export default function CalorieTrackLanding() {
                       <div className="text-center pt-4">
                         <Button
                           onClick={() => setIsSignupOpen(true)}
-                          className="bg-gradient-to-r from-green-400 to-emerald-500 hover:from-green-500 hover:to-emerald-600 text-black font-semibold px-6 py-3 transition-all duration-300 hover:scale-105"
+                          className="bg-gradient-to-r from-green-400 to-emerald-500 hover:from-green-500 hover:to-emerald-600 text-black font-semibold px-4 lg:px-6 py-2 lg:py-3 transition-all duration-300 hover:scale-105 text-sm lg:text-base"
                         >
                           Start Tracking with CalorieTrack
                         </Button>
                       </div>
                     </div>
                   ) : (
-                    <div className="text-center py-12">
-                      <div className="w-16 h-16 bg-gradient-to-r from-gray-700 to-gray-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <Calculator className="w-8 h-8 text-gray-400" />
+                    <div className="text-center py-8 lg:py-12">
+                      <div className="w-12 lg:w-16 h-12 lg:h-16 bg-gradient-to-r from-gray-700 to-gray-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                        <Calculator className="w-6 lg:w-8 h-6 lg:h-8 text-gray-400" />
                       </div>
-                      <p className="text-gray-400 text-lg mb-2">Enter your information</p>
+                      <p className="text-gray-400 text-base lg:text-lg mb-2">Enter your information</p>
                       <p className="text-gray-500 text-sm">Get personalized calorie and macro recommendations</p>
                     </div>
                   )}
                 </div>
               </div>
 
-              <div className="mt-8 p-4 bg-blue-400/10 rounded-lg border border-blue-400/20">
+              <div className="mt-6 lg:mt-8 p-3 lg:p-4 bg-blue-400/10 rounded-lg border border-blue-400/20">
                 <div className="flex items-start">
-                  <Brain className="w-5 h-5 text-blue-400 mr-3 mt-0.5 flex-shrink-0" />
+                  <Brain className="w-4 lg:w-5 h-4 lg:h-5 text-blue-400 mr-3 mt-0.5 flex-shrink-0" />
                   <div>
-                    <h4 className="text-blue-400 font-medium mb-1">Science-Based Calculations</h4>
-                    <p className="text-gray-300 text-sm">
+                    <h4 className="text-blue-400 font-medium mb-1 text-sm lg:text-base">Science-Based Calculations</h4>
+                    <p className="text-gray-300 text-xs lg:text-sm">
                       Our calculator uses the Mifflin-St Jeor equation, proven to be the most accurate method for
                       calculating BMR. Activity multipliers are based on extensive research, and macro recommendations
                       follow evidence-based guidelines from sports nutrition and clinical dietetics.
@@ -1460,69 +2586,69 @@ export default function CalorieTrackLanding() {
       </section>
 
       {/* Features Section */}
-      <section id="features" className="py-20 bg-gradient-to-b from-gray-800 to-gray-900" data-animate>
+      <section id="features" className="py-12 lg:py-20 bg-gradient-to-b from-gray-800 to-gray-900" data-animate>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl lg:text-5xl font-bold mb-6">
+          <div className="text-center mb-12 lg:mb-16">
+            <h2 className="text-3xl lg:text-4xl xl:text-5xl font-bold mb-4 lg:mb-6">
               Powerful{" "}
               <span className="bg-gradient-to-r from-green-400 to-blue-400 bg-clip-text text-transparent">
                 Features
               </span>
             </h2>
-            <p className="text-xl text-gray-300 max-w-3xl mx-auto">
+            <p className="text-lg lg:text-xl text-gray-300 max-w-3xl mx-auto">
               Everything you need to master your nutrition and achieve your health goals
             </p>
           </div>
 
-          <Tabs defaultValue="all" className="mb-12">
+          <Tabs defaultValue="all" className="mb-8 lg:mb-12">
             <TabsList className="grid w-full grid-cols-3 bg-gray-900 border border-gray-700">
               <TabsTrigger
                 value="all"
-                className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-green-400 data-[state=active]:to-blue-400 data-[state=active]:text-black transition-all duration-300"
+                className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-green-400 data-[state=active]:to-blue-400 data-[state=active]:text-black transition-all duration-300 text-sm lg:text-base"
               >
                 All Features
               </TabsTrigger>
               <TabsTrigger
                 value="free"
-                className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-green-400 data-[state=active]:to-blue-400 data-[state=active]:text-black transition-all duration-300"
+                className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-green-400 data-[state=active]:to-blue-400 data-[state=active]:text-black transition-all duration-300 text-sm lg:text-base"
               >
                 Free Features
               </TabsTrigger>
               <TabsTrigger
                 value="premium"
-                className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-green-400 data-[state=active]:to-blue-400 data-[state=active]:text-black transition-all duration-300"
+                className="data-[state=active]:bg-gradient-to-r data-[state=active]:from-green-400 data-[state=active]:to-blue-400 data-[state=active]:text-black transition-all duration-300 text-sm lg:text-base"
               >
                 Premium Features
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="all" className="mt-8">
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <TabsContent value="all" className="mt-6 lg:mt-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
                 {features.map((feature, index) => (
                   <Card
                     key={index}
                     className="bg-gray-900/50 border-gray-700 hover:border-green-400/50 transition-all duration-500 hover:shadow-lg hover:shadow-green-400/10 group hover:scale-105 backdrop-blur-sm"
                     style={{ animationDelay: `${index * 100}ms` }}
                   >
-                    <CardHeader>
+                    <CardHeader className="pb-4">
                       <div className="flex items-center justify-between mb-4">
                         <div
-                          className={`w-16 h-16 bg-gradient-to-r ${feature.color} rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-lg`}
+                          className={`w-12 lg:w-16 h-12 lg:h-16 bg-gradient-to-r ${feature.color} rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-lg`}
                         >
                           <div className="text-black">{feature.icon}</div>
                         </div>
                         {feature.premium && (
-                          <Badge className="bg-gradient-to-r from-orange-400 to-red-400 text-black border-0">
+                          <Badge className="bg-gradient-to-r from-orange-400 to-red-400 text-black border-0 text-xs">
                             Premium
                           </Badge>
                         )}
                       </div>
-                      <CardTitle className="text-white text-xl group-hover:text-green-400 transition-colors duration-300">
+                      <CardTitle className="text-white text-lg lg:text-xl group-hover:text-green-400 transition-colors duration-300">
                         {feature.title}
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <CardDescription className="text-gray-300 text-base leading-relaxed">
+                      <CardDescription className="text-gray-300 text-sm lg:text-base leading-relaxed">
                         {feature.description}
                       </CardDescription>
                     </CardContent>
@@ -1531,8 +2657,8 @@ export default function CalorieTrackLanding() {
               </div>
             </TabsContent>
 
-            <TabsContent value="free" className="mt-8">
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <TabsContent value="free" className="mt-6 lg:mt-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
                 {features
                   .filter((f) => !f.premium)
                   .map((feature, index) => (
@@ -1541,18 +2667,18 @@ export default function CalorieTrackLanding() {
                       className="bg-gray-900/50 border-gray-700 hover:border-green-400/50 transition-all duration-500 hover:shadow-lg hover:shadow-green-400/10 group hover:scale-105 backdrop-blur-sm"
                       style={{ animationDelay: `${index * 100}ms` }}
                     >
-                      <CardHeader>
+                      <CardHeader className="pb-4">
                         <div
-                          className={`w-16 h-16 bg-gradient-to-r ${feature.color} rounded-lg flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg`}
+                          className={`w-12 lg:w-16 h-12 lg:h-16 bg-gradient-to-r ${feature.color} rounded-lg flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300 shadow-lg`}
                         >
                           <div className="text-black">{feature.icon}</div>
                         </div>
-                        <CardTitle className="text-white text-xl group-hover:text-green-400 transition-colors duration-300">
+                        <CardTitle className="text-white text-lg lg:text-xl group-hover:text-green-400 transition-colors duration-300">
                           {feature.title}
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
-                        <CardDescription className="text-gray-300 text-base leading-relaxed">
+                        <CardDescription className="text-gray-300 text-sm lg:text-base leading-relaxed">
                           {feature.description}
                         </CardDescription>
                       </CardContent>
@@ -1561,8 +2687,8 @@ export default function CalorieTrackLanding() {
               </div>
             </TabsContent>
 
-            <TabsContent value="premium" className="mt-8">
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <TabsContent value="premium" className="mt-6 lg:mt-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
                 {features
                   .filter((f) => f.premium)
                   .map((feature, index) => (
@@ -1571,23 +2697,23 @@ export default function CalorieTrackLanding() {
                       className="bg-gray-900/50 border-gray-700 hover:border-green-400/50 transition-all duration-500 hover:shadow-lg hover:shadow-green-400/10 group hover:scale-105 backdrop-blur-sm"
                       style={{ animationDelay: `${index * 100}ms` }}
                     >
-                      <CardHeader>
+                      <CardHeader className="pb-4">
                         <div className="flex items-center justify-between mb-4">
                           <div
-                            className={`w-16 h-16 bg-gradient-to-r ${feature.color} rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-lg`}
+                            className={`w-12 lg:w-16 h-12 lg:h-16 bg-gradient-to-r ${feature.color} rounded-lg flex items-center justify-center group-hover:scale-110 transition-transform duration-300 shadow-lg`}
                           >
                             <div className="text-black">{feature.icon}</div>
                           </div>
-                          <Badge className="bg-gradient-to-r from-orange-400 to-red-400 text-black border-0">
+                          <Badge className="bg-gradient-to-r from-orange-400 to-red-400 text-black border-0 text-xs">
                             Premium
                           </Badge>
                         </div>
-                        <CardTitle className="text-white text-xl group-hover:text-green-400 transition-colors duration-300">
+                        <CardTitle className="text-white text-lg lg:text-xl group-hover:text-green-400 transition-colors duration-300">
                           {feature.title}
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
-                        <CardDescription className="text-gray-300 text-base leading-relaxed">
+                        <CardDescription className="text-gray-300 text-sm lg:text-base leading-relaxed">
                           {feature.description}
                         </CardDescription>
                       </CardContent>
@@ -1600,36 +2726,36 @@ export default function CalorieTrackLanding() {
       </section>
 
       {/* How It Works Section */}
-      <section id="how-it-works" className="py-20 bg-gradient-to-b from-gray-900 to-black" data-animate>
+      <section id="how-it-works" className="py-12 lg:py-20 bg-gradient-to-b from-gray-900 to-black" data-animate>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl lg:text-5xl font-bold mb-6">
+          <div className="text-center mb-12 lg:mb-16">
+            <h2 className="text-3xl lg:text-4xl xl:text-5xl font-bold mb-4 lg:mb-6">
               How It{" "}
               <span className="bg-gradient-to-r from-green-400 to-blue-400 bg-clip-text text-transparent">Works</span>
             </h2>
-            <p className="text-xl text-gray-300 max-w-3xl mx-auto">Get started in three simple steps</p>
+            <p className="text-lg lg:text-xl text-gray-300 max-w-3xl mx-auto">Get started in three simple steps</p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8 relative">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 relative">
             {steps.map((step, index) => (
               <div key={index} className="text-center relative group" style={{ animationDelay: `${index * 200}ms` }}>
-                <div className="relative mb-8">
+                <div className="relative mb-6 lg:mb-8">
                   <div
-                    className={`w-24 h-24 bg-gradient-to-r ${step.color} rounded-full flex items-center justify-center mx-auto shadow-lg shadow-green-400/25 group-hover:scale-110 transition-transform duration-300`}
+                    className={`w-20 lg:w-24 h-20 lg:h-24 bg-gradient-to-r ${step.color} rounded-full flex items-center justify-center mx-auto shadow-lg shadow-green-400/25 group-hover:scale-110 transition-transform duration-300`}
                   >
                     <div className="text-black">{step.icon}</div>
                   </div>
-                  <div className="absolute -bottom-2 left-1/2 transform -translate-x-1/2 w-8 h-8 bg-gray-900 rounded-full flex items-center justify-center border-2 border-green-400 group-hover:scale-110 transition-transform duration-300">
-                    <span className="text-sm font-bold text-green-400">{step.number}</span>
+                  <div className="absolute -bottom-2 left-1/2 transform -translate-x-1/2 w-6 lg:w-8 h-6 lg:h-8 bg-gray-900 rounded-full flex items-center justify-center border-2 border-green-400 group-hover:scale-110 transition-transform duration-300">
+                    <span className="text-xs lg:text-sm font-bold text-green-400">{step.number}</span>
                   </div>
                   {index < steps.length - 1 && (
-                    <div className="hidden md:block absolute top-12 left-full w-full h-0.5 bg-gradient-to-r from-green-400 to-blue-400 transform -translate-y-1/2 opacity-50 group-hover:opacity-100 transition-opacity duration-300"></div>
+                    <div className="hidden md:block absolute top-10 lg:top-12 left-full w-full h-0.5 bg-gradient-to-r from-green-400 to-blue-400 transform -translate-y-1/2 opacity-50 group-hover:opacity-100 transition-opacity duration-300"></div>
                   )}
                 </div>
-                <h3 className="text-2xl font-bold mb-4 text-white group-hover:text-green-400 transition-colors duration-300">
+                <h3 className="text-xl lg:text-2xl font-bold mb-3 lg:mb-4 text-white group-hover:text-green-400 transition-colors duration-300">
                   {step.title}
                 </h3>
-                <p className="text-gray-300 text-lg leading-relaxed">{step.description}</p>
+                <p className="text-gray-300 text-base lg:text-lg leading-relaxed">{step.description}</p>
               </div>
             ))}
           </div>
@@ -1637,17 +2763,17 @@ export default function CalorieTrackLanding() {
       </section>
 
       {/* Pricing Section */}
-      <section id="pricing" className="py-20 bg-gradient-to-b from-gray-800 to-gray-900" data-animate>
+      <section id="pricing" className="py-12 lg:py-20 bg-gradient-to-b from-gray-800 to-gray-900" data-animate>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl lg:text-5xl font-bold mb-6">
+          <div className="text-center mb-12 lg:mb-16">
+            <h2 className="text-3xl lg:text-4xl xl:text-5xl font-bold mb-4 lg:mb-6">
               Choose Your{" "}
               <span className="bg-gradient-to-r from-green-400 to-blue-400 bg-clip-text text-transparent">Plan</span>
             </h2>
-            <p className="text-xl text-gray-300 max-w-3xl mx-auto">Start free and upgrade as you grow</p>
+            <p className="text-lg lg:text-xl text-gray-300 max-w-3xl mx-auto">Start free and upgrade as you grow</p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
             {pricingPlans.map((plan, index) => (
               <Card
                 key={index}
@@ -1659,495 +2785,277 @@ export default function CalorieTrackLanding() {
                 style={{ animationDelay: `${index * 200}ms` }}
               >
                 {plan.badge && (
-                  <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
-                    <Badge className="bg-gradient-to-r from-green-400 to-blue-400 text-black font-semibold px-4 py-1 border-0">
+                  <div className="absolute -top-3 lg:-top-4 left-1/2 transform -translate-x-1/2">
+                    <Badge className="bg-gradient-to-r from-green-400 to-blue-400 text-black font-semibold px-3 lg:px-4 py-1 border-0 text-xs lg:text-sm">
                       {plan.badge}
                     </Badge>
                   </div>
                 )}
-                <CardHeader className="text-center">
-                  <CardTitle className="text-2xl font-bold text-white mb-2">{plan.name}</CardTitle>
+                <CardHeader className="text-center pb-4">
+                  <CardTitle className="text-xl lg:text-2xl font-bold text-white mb-2">{plan.name}</CardTitle>
                   <div className="mb-4">
-                    <span className={`text-4xl font-bold bg-gradient-to-r ${plan.color} bg-clip-text text-transparent`}>
+                    <span
+                      className={`text-3xl lg:text-4xl font-bold bg-gradient-to-r ${plan.color} bg-clip-text text-transparent`}
+                    >
                       {plan.price}
                     </span>
-                    <span className="text-gray-300 ml-2">/{plan.period}</span>
+                    <span className="text-gray-300 ml-2 text-sm lg:text-base">/{plan.period}</span>
                   </div>
-                  <CardDescription className="text-gray-300">{plan.description}</CardDescription>
+                  <CardDescription className="text-gray-300 text-sm lg:text-base">{plan.description}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <ul className="space-y-3 mb-6">
+                  <ul className="space-y-2 lg:space-y-3 mb-4 lg:mb-6">
                     {plan.features.map((feature, featureIndex) => (
-                      <li key={featureIndex} className="flex items-center text-gray-300">
-                        <CheckCircle className="w-5 h-5 text-green-400 mr-3 flex-shrink-0" />
+                      <li key={featureIndex} className="flex items-center text-gray-300 text-sm lg:text-base">
+                        <CheckCircle className="w-4 lg:w-5 h-4 lg:h-5 mr-2 text-green-400" />
                         {feature}
                       </li>
                     ))}
                   </ul>
-
-                  {plan.limitations.length > 0 && (
-                    <ul className="space-y-2 mb-6">
-                      {plan.limitations.map((limitation, limitIndex) => (
-                        <li key={limitIndex} className="flex items-center text-gray-400 text-sm">
-                          <XCircle className="w-4 h-4 text-gray-500 mr-3 flex-shrink-0" />
-                          {limitation}
-                        </li>
-                      ))}
-                    </ul>
+                  {plan.limitations && (
+                    <div className="text-gray-400 text-sm lg:text-base">
+                      <h4 className="font-semibold text-white mb-2">Limitations:</h4>
+                      <ul className="list-disc pl-5 space-y-1">
+                        {plan.limitations.map((limitation, limitationIndex) => (
+                          <li key={limitationIndex}>{limitation}</li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
-
-                  <Button
-                    className={`w-full py-3 font-semibold transition-all duration-300 hover:scale-105 ${
-                      plan.highlighted
-                        ? `bg-gradient-to-r ${plan.color} hover:shadow-lg hover:shadow-green-400/25 text-black`
-                        : "bg-gray-700 hover:bg-gray-600 text-white"
-                    }`}
-                    onClick={() => setIsSignupOpen(true)}
-                  >
+                </CardContent>
+                <div className="text-center mt-4">
+                  <Button className="bg-gradient-to-r from-green-400 to-blue-400 hover:from-green-500 hover:to-blue-500 text-black font-semibold px-4 lg:px-6 py-2 lg:py-3 transition-all duration-300 hover:scale-105">
                     {plan.cta}
                   </Button>
-                </CardContent>
+                </div>
               </Card>
             ))}
-          </div>
-
-          <div className="text-center mt-12">
-            <p className="text-gray-400 mb-4">All plans include 14-day free trial • No credit card required</p>
-            <div className="flex justify-center space-x-8 text-sm text-gray-400">
-              <div className="flex items-center hover:text-green-400 transition-colors duration-300">
-                <Shield className="w-4 h-4 mr-2 text-green-400" />
-                SSL Encrypted
-              </div>
-              <div className="flex items-center hover:text-green-400 transition-colors duration-300">
-                <Clock className="w-4 h-4 mr-2 text-green-400" />
-                Cancel Anytime
-              </div>
-              <div className="flex items-center hover:text-green-400 transition-colors duration-300">
-                <Users className="w-4 h-4 mr-2 text-green-400" />
-                500K+ Users
-              </div>
-            </div>
           </div>
         </div>
       </section>
 
-      {/* Enhanced Testimonials Section */}
-      <section id="testimonials" className="py-20 bg-gradient-to-b from-gray-900 to-black" data-animate>
+      {/* Testimonials Section */}
+      <section id="testimonials" className="py-12 lg:py-20 bg-gradient-to-b from-gray-900 to-black" data-animate>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl lg:text-5xl font-bold mb-6">
-              What Our{" "}
-              <span className="bg-gradient-to-r from-green-400 to-blue-400 bg-clip-text text-transparent">Users</span>{" "}
-              Say
+          <div className="text-center mb-12 lg:mb-16">
+            <h2 className="text-3xl lg:text-4xl xl:text-5xl font-bold mb-4 lg:mb-6">
+              What People{" "}
+              <span className="bg-gradient-to-r from-green-400 to-blue-400 bg-clip-text text-transparent">Say</span>
             </h2>
-            <p className="text-xl text-gray-300 max-w-3xl mx-auto">
-              Join thousands of satisfied users who've transformed their nutrition
-            </p>
+            <p className="text-lg lg:text-xl text-gray-300 max-w-3xl mx-auto">Real results from real users</p>
           </div>
 
-          {/* Featured Testimonial */}
-          <div className="mb-16">
-            <Card
-              className={`bg-gradient-to-br from-gray-900/50 to-gray-800/50 backdrop-blur-sm border-gray-700 hover:border-green-400/50 transition-all duration-500 max-w-4xl mx-auto hover:shadow-lg hover:shadow-green-400/10`}
-            >
-              <CardContent className="p-8">
-                <div className="text-center mb-6">
-                  <div className="flex justify-center mb-4">
-                    {[...Array(5)].map((_, i) => (
-                      <Star
-                        key={i}
-                        className="w-6 h-6 text-orange-400 fill-current animate-pulse"
-                        style={{ animationDelay: `${i * 100}ms` }}
-                      />
-                    ))}
-                  </div>
-                  <blockquote className="text-2xl text-gray-300 italic mb-6 leading-relaxed">
-                    "{testimonials[currentTestimonial].content}"
-                  </blockquote>
-                </div>
-
-                <div className="flex items-center justify-center">
-                  <div className="relative mr-4">
-                    <Image
-                      src={testimonials[currentTestimonial].avatar || "/placeholder.svg"}
-                      alt={testimonials[currentTestimonial].name}
-                      width={64}
-                      height={64}
-                      className="rounded-full"
-                    />
-                    <div
-                      className={`absolute -inset-1 bg-gradient-to-r ${testimonials[currentTestimonial].color} rounded-full blur opacity-75 animate-pulse`}
-                    ></div>
-                    {testimonials[currentTestimonial].verified && (
-                      <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-green-400 rounded-full flex items-center justify-center animate-bounce">
-                        <Check className="w-4 h-4 text-black" />
-                      </div>
-                    )}
-                  </div>
-                  <div className="text-center">
-                    <p className="font-semibold text-white text-lg">{testimonials[currentTestimonial].name}</p>
-                    <p className="text-gray-400">{testimonials[currentTestimonial].role}</p>
-                    <p className="text-green-400 text-sm font-medium">{testimonials[currentTestimonial].results}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Testimonial Grid */}
-          <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {testimonials.map((testimonial, index) => (
-              <Card
-                key={index}
-                className={`bg-gray-900/50 backdrop-blur-sm border-gray-700 hover:border-green-400/50 transition-all duration-500 hover:shadow-lg hover:shadow-green-400/10 cursor-pointer hover:scale-105 ${
-                  index === currentTestimonial ? "ring-2 ring-green-400 scale-105" : ""
-                }`}
-                onClick={() => setCurrentTestimonial(index)}
-                style={{ animationDelay: `${index * 100}ms` }}
+          <div className="relative">
+            <div className="overflow-hidden rounded-2xl">
+              <div
+                className="flex transition-transform duration-500"
+                style={{ transform: `translateX(-${currentTestimonial * 100}%)` }}
               >
-                <CardContent className="p-6">
-                  <div className="flex items-center mb-4">
-                    {[...Array(testimonial.rating)].map((_, i) => (
-                      <Star key={i} className="w-4 h-4 text-orange-400 fill-current" />
-                    ))}
-                  </div>
-                  <p className="text-gray-300 mb-4 text-sm line-clamp-3">"{testimonial.content}"</p>
-                  <div className="flex items-center">
-                    <div className="relative mr-3">
-                      <Image
-                        src={testimonial.avatar || "/placeholder.svg"}
-                        alt={testimonial.name}
-                        width={40}
-                        height={40}
-                        className="rounded-full"
-                      />
-                      <div
-                        className={`absolute -inset-0.5 bg-gradient-to-r ${testimonial.color} rounded-full blur opacity-50`}
-                      ></div>
-                      {testimonial.verified && (
-                        <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-400 rounded-full flex items-center justify-center">
-                          <Check className="w-3 h-3 text-black" />
+                {testimonials.map((testimonial, index) => (
+                  <div key={index} className="w-full flex-shrink-0 px-4 sm:px-6 lg:px-8">
+                    <Card className="bg-gray-900/50 border-gray-700 hover:border-green-400/50 transition-all duration-500 hover:shadow-lg hover:shadow-green-400/10 backdrop-blur-sm">
+                      <CardHeader className="flex items-center space-x-4 pb-4">
+                        <Image
+                          src={testimonial.avatar || "/placeholder.svg"}
+                          alt={testimonial.name}
+                          width={80}
+                          height={80}
+                          className="rounded-full object-cover shadow-lg"
+                        />
+                        <div>
+                          <CardTitle className="text-white text-lg lg:text-xl">{testimonial.name}</CardTitle>
+                          <CardDescription className="text-gray-400 text-sm lg:text-base">
+                            {testimonial.role}
+                          </CardDescription>
                         </div>
-                      )}
-                    </div>
-                    <div>
-                      <p className="font-semibold text-white text-sm">{testimonial.name}</p>
-                      <p className="text-gray-400 text-xs">{testimonial.role}</p>
-                    </div>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="text-gray-300 text-sm lg:text-base leading-relaxed mb-4">
+                          {testimonial.content}
+                        </div>
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center space-x-1">
+                            {[...Array(testimonial.rating)].map((_, i) => (
+                              <Sparkles key={i} className="w-4 h-4 text-yellow-400" />
+                            ))}
+                          </div>
+                          {testimonial.verified && (
+                            <Badge className="bg-green-400 text-black border-0 text-xs">Verified</Badge>
+                          )}
+                        </div>
+                        {testimonial.results && (
+                          <div className="mt-4 p-3 bg-gradient-to-r from-green-400/10 to-blue-400/10 rounded-lg border border-green-400/20">
+                            <p className="text-green-400 text-sm lg:text-base font-medium">Results:</p>
+                            <p className="text-gray-300 text-sm lg:text-base">{testimonial.results}</p>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
                   </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Newsletter Section */}
-      <section className="py-20 bg-gradient-to-r from-gray-900 to-gray-800" data-animate>
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <div className="mb-8">
-            <h2 className="text-3xl lg:text-4xl font-bold mb-4">
-              Stay Updated with{" "}
-              <span className="bg-gradient-to-r from-green-400 to-blue-400 bg-clip-text text-transparent">
-                Nutrition Tips
-              </span>
-            </h2>
-            <p className="text-xl text-gray-300 mb-2">
-              Get weekly nutrition insights, healthy recipes, and app updates delivered to your inbox
-            </p>
-            <div className="flex items-center justify-center space-x-4 text-sm text-gray-400">
-              <div className="flex items-center">
-                <Mail className="w-4 h-4 mr-1 text-green-400" />
-                Weekly insights
-              </div>
-              <div className="flex items-center">
-                <Coffee className="w-4 h-4 mr-1 text-orange-400" />
-                Healthy recipes
-              </div>
-              <div className="flex items-center">
-                <Sparkles className="w-4 h-4 mr-1 text-purple-400" />
-                App updates
+                ))}
               </div>
             </div>
+
+            {/* Navigation Dots */}
+            <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex space-x-2">
+              {testimonials.map((_, index) => (
+                <button
+                  key={index}
+                  className={`w-3 h-3 rounded-full transition-colors duration-300 ${
+                    currentTestimonial === index ? "bg-green-400" : "bg-gray-600 hover:bg-gray-500"
+                  }`}
+                  onClick={() => setCurrentTestimonial(index)}
+                ></button>
+              ))}
+            </div>
           </div>
-
-          <form onSubmit={handleNewsletterSignup} className="flex flex-col sm:flex-row gap-4 max-w-md mx-auto mb-6">
-            <Input
-              type="email"
-              placeholder="Enter your email"
-              value={newsletterEmail}
-              onChange={(e) => setNewsletterEmail(e.target.value)}
-              className="flex-1 bg-gray-800 border-gray-600 text-white focus:border-green-400 transition-colors duration-300"
-              required
-            />
-            <Button
-              type="submit"
-              disabled={newsletterStatus === "loading"}
-              className="bg-gradient-to-r from-green-400 to-blue-500 hover:from-green-500 hover:to-blue-600 text-black font-semibold px-8 transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-green-400/25"
-            >
-              {newsletterStatus === "loading" ? (
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-black"></div>
-              ) : (
-                <>
-                  <Mail className="w-4 h-4 mr-2" />
-                  Subscribe
-                </>
-              )}
-            </Button>
-          </form>
-
-          {newsletterStatus === "success" && (
-            <p className="text-green-400 flex items-center justify-center animate-in fade-in duration-500">
-              <CheckCircle className="w-5 h-5 mr-2" />
-              Thanks for subscribing! Check your email for confirmation.
-            </p>
-          )}
-
-          {newsletterStatus === "error" && (
-            <p className="text-red-400 flex items-center justify-center animate-in fade-in duration-500">
-              <XCircle className="w-5 h-5 mr-2" />
-              Please enter a valid email address.
-            </p>
-          )}
-
-          <p className="text-gray-400 text-sm mt-4">No spam, unsubscribe anytime. We respect your privacy.</p>
         </div>
       </section>
 
       {/* FAQ Section */}
-      <section id="faq" className="py-20 bg-gradient-to-b from-gray-800 to-gray-900" data-animate>
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl lg:text-5xl font-bold mb-6">
+      <section id="faq" className="py-12 lg:py-20 bg-gradient-to-b from-gray-800 to-gray-900" data-animate>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-12 lg:mb-16">
+            <h2 className="text-3xl lg:text-4xl xl:text-5xl font-bold mb-4 lg:mb-6">
               Frequently Asked{" "}
               <span className="bg-gradient-to-r from-green-400 to-blue-400 bg-clip-text text-transparent">
                 Questions
               </span>
             </h2>
-            <p className="text-xl text-gray-300">Everything you need to know about CalorieTrack</p>
+            <p className="text-lg lg:text-xl text-gray-300 max-w-3xl mx-auto">Everything you need to know</p>
           </div>
 
           <div className="space-y-4">
             {faqs.map((faq, index) => (
-              <div
-                key={index}
-                className="border border-gray-700 rounded-lg overflow-hidden hover:border-green-400/50 transition-all duration-300 backdrop-blur-sm bg-gray-900/30"
-                style={{ animationDelay: `${index * 100}ms` }}
-              >
-                <button
-                  className="w-full px-6 py-4 text-left bg-gray-800/50 hover:bg-gray-750/50 transition-colors duration-300 flex justify-between items-center group"
-                  onClick={() => setOpenFaq(openFaq === index ? null : index)}
-                >
-                  <span className="font-semibold text-white pr-4 group-hover:text-green-400 transition-colors duration-300">
-                    {faq.question}
-                  </span>
-                  {openFaq === index ? (
-                    <ChevronUp className="w-5 h-5 text-green-400 flex-shrink-0 group-hover:scale-110 transition-transform duration-300" />
-                  ) : (
-                    <ChevronDown className="w-5 h-5 text-green-400 flex-shrink-0 group-hover:scale-110 transition-transform duration-300" />
-                  )}
-                </button>
-                {openFaq === index && (
-                  <div className="px-6 py-4 bg-gray-850/50 border-t border-green-400 animate-in slide-in-from-top-2 duration-300">
-                    <p className="text-gray-300 leading-relaxed">{faq.answer}</p>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-
-          <div className="text-center mt-12">
-            <p className="text-gray-400 mb-4">Still have questions?</p>
-            <Dialog open={isContactOpen} onOpenChange={setIsContactOpen}>
-              <DialogTrigger asChild>
-                <Button className="bg-gradient-to-r from-green-400 to-blue-500 hover:from-green-500 hover:to-blue-600 text-black font-semibold px-8 py-3 transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-green-400/25">
-                  Contact Support
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="bg-gray-900 border-gray-700 backdrop-blur-md">
-                <DialogHeader>
-                  <DialogTitle className="text-white flex items-center">
-                    <Mail className="w-5 h-5 mr-2 text-green-400" />
-                    Contact Support
-                  </DialogTitle>
-                  <DialogDescription className="text-gray-400">
-                    We're here to help! Send us a message and we'll get back to you within 24 hours.
-                  </DialogDescription>
-                </DialogHeader>
-                <form onSubmit={handleContactSubmit} className="space-y-4">
-                  <Input
-                    type="text"
-                    placeholder="Your Name"
-                    value={contactForm.name}
-                    onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
-                    className="bg-gray-800 border-gray-600 text-white focus:border-green-400 transition-colors duration-300"
-                    required
-                  />
-                  <Input
-                    type="email"
-                    placeholder="Your Email"
-                    value={contactForm.email}
-                    onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
-                    className="bg-gray-800 border-gray-600 text-white focus:border-green-400 transition-colors duration-300"
-                    required
-                  />
-                  <Textarea
-                    placeholder="Your Message"
-                    value={contactForm.message}
-                    onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
-                    className="bg-gray-800 border-gray-600 text-white min-h-[100px] focus:border-green-400 transition-colors duration-300"
-                    required
-                  />
-                  <Button
-                    type="submit"
-                    disabled={contactStatus === "loading"}
-                    className="w-full bg-gradient-to-r from-green-400 to-blue-500 hover:from-green-500 hover:to-blue-600 text-black transition-all duration-300 hover:scale-105"
+              <Card key={index} className="bg-gray-900/50 border-gray-700 backdrop-blur-sm">
+                <CardHeader className="flex flex-row items-center justify-between">
+                  <CardTitle className="text-white text-lg lg:text-xl">{faq.question}</CardTitle>
+                  <button
+                    onClick={() => setOpenFaq(openFaq === index ? null : index)}
+                    className="p-2 text-gray-400 hover:text-white transition-colors duration-300"
                   >
-                    {contactStatus === "loading" ? (
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-black"></div>
-                    ) : (
-                      "Send Message"
-                    )}
-                  </Button>
-
-                  {contactStatus === "success" && (
-                    <p className="text-green-400 text-center flex items-center justify-center animate-in fade-in duration-500">
-                      <CheckCircle className="w-5 h-5 mr-2" />
-                      Message sent successfully! We'll get back to you soon.
-                    </p>
-                  )}
-
-                  {contactStatus === "error" && (
-                    <p className="text-red-400 text-center flex items-center justify-center animate-in fade-in duration-500">
-                      <XCircle className="w-5 h-5 mr-2" />
-                      Please fill in all fields correctly.
-                    </p>
-                  )}
-                </form>
-              </DialogContent>
-            </Dialog>
+                    {openFaq === index ? <Minus className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
+                  </button>
+                </CardHeader>
+                {openFaq === index && (
+                  <CardContent className="pt-0">
+                    <CardDescription className="text-gray-300 text-sm lg:text-base leading-relaxed">
+                      {faq.answer}
+                    </CardDescription>
+                  </CardContent>
+                )}
+              </Card>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="bg-black py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid md:grid-cols-5 gap-8">
-            <div className="col-span-2">
-              <Link
-                href="/"
-                className="text-3xl font-bold text-white mb-4 block hover:scale-105 transition-transform duration-300 group"
-              >
-                Calorie<span className="text-green-400 group-hover:text-green-300">Track</span>
-                <Sparkles className="w-5 h-5 inline ml-2 text-green-400 animate-pulse" />
-              </Link>
-              <p className="text-gray-400 mb-6 max-w-md leading-relaxed">
-                The most comprehensive AI-powered calorie and nutrition tracking app. Transform your health with
-                intelligent insights and personalized recommendations.
-              </p>
-              <div className="flex space-x-4">
-                {[
-                  { name: "facebook", icon: "📘" },
-                  { name: "twitter", icon: "🐦" },
-                  { name: "instagram", icon: "📷" },
-                  { name: "linkedin", icon: "💼" },
-                  { name: "youtube", icon: "📺" },
-                ].map((social, index) => (
-                  <Link
-                    key={social.name}
-                    href={`#${social.name}`}
-                    className="w-12 h-12 bg-gray-800 rounded-full flex items-center justify-center hover:bg-green-400 hover:text-black transition-all duration-300 hover:shadow-lg hover:shadow-green-400/25 hover:scale-110"
-                    style={{ animationDelay: `${index * 100}ms` }}
-                  >
-                    <span className="text-lg">{social.icon}</span>
-                  </Link>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <h3 className="font-semibold text-white mb-6 text-lg">Product</h3>
-              <ul className="space-y-3">
-                {["Features", "Pricing", "API", "Integrations", "Mobile App"].map((link) => (
-                  <li key={link}>
-                    <Link
-                      href={`#${link.toLowerCase().replace(" ", "-")}`}
-                      className="text-gray-400 hover:text-green-400 transition-colors duration-300 hover:underline hover:underline-offset-4"
-                    >
-                      {link}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="font-semibold text-white mb-6 text-lg">Company</h3>
-              <ul className="space-y-3">
-                {["About Us", "Careers", "Blog", "Press", "Partners"].map((link) => (
-                  <li key={link}>
-                    <Link
-                      href={`#${link.toLowerCase().replace(" ", "-")}`}
-                      className="text-gray-400 hover:text-green-400 transition-colors duration-300 hover:underline hover:underline-offset-4"
-                    >
-                      {link}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <h3 className="font-semibold text-white mb-6 text-lg">Support</h3>
-              <ul className="space-y-3">
-                {["Help Center", "Contact Us", "Privacy Policy", "Terms of Service", "Cookie Policy"].map((link) => (
-                  <li key={link}>
-                    <Link
-                      href={`#${link.toLowerCase().replace(" ", "-")}`}
-                      className="text-gray-400 hover:text-green-400 transition-colors duration-300 hover:underline hover:underline-offset-4"
-                    >
-                      {link}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="mt-6 pt-6 border-t border-gray-800">
-                <div className="flex items-center text-gray-400 text-sm mb-2 hover:text-green-400 transition-colors duration-300">
-                  <Mail className="w-4 h-4 mr-2" />
-                  support@calorietrack.com
+      {/* Newsletter Signup */}
+      <section className="py-12 lg:py-20 bg-gradient-to-b from-gray-900 to-black">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <h2 className="text-3xl lg:text-4xl font-bold text-white mb-6">Stay Updated</h2>
+          <p className="text-lg text-gray-300 mb-8">Subscribe to our newsletter for the latest news and updates.</p>
+          <form onSubmit={handleNewsletterSignup} className="flex flex-col sm:flex-row gap-4">
+            <Input
+              type="email"
+              placeholder="Enter your email"
+              value={newsletterEmail}
+              onChange={(e) => setNewsletterEmail(e.target.value)}
+              className="bg-gray-800 border-gray-600 text-white focus:border-green-400"
+              required
+            />
+            <Button
+              type="submit"
+              className="bg-gradient-to-r from-green-400 to-blue-400 hover:from-green-500 hover:to-blue-500 text-black font-semibold transition-all duration-300 hover:scale-105"
+              disabled={newsletterStatus === "loading"}
+            >
+              {newsletterStatus === "loading" ? (
+                <div className="flex items-center">
+                  Loading...
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-black ml-2"></div>
                 </div>
-                <div className="flex items-center text-gray-400 text-sm mb-2 hover:text-green-400 transition-colors duration-300">
-                  <Phone className="w-4 h-4 mr-2" />
-                  +1 (555) 123-4567
-                </div>
-                <div className="flex items-center text-gray-400 text-sm hover:text-green-400 transition-colors duration-300">
-                  <MapPin className="w-4 h-4 mr-2" />
-                  San Francisco, CA
-                </div>
-              </div>
-            </div>
+              ) : (
+                "Subscribe"
+              )}
+            </Button>
+          </form>
+          {newsletterStatus === "success" && <p className="mt-4 text-green-400">Thank you for subscribing!</p>}
+          {newsletterStatus === "error" && <p className="mt-4 text-red-400">Invalid email address.</p>}
+        </div>
+      </section>
+
+      {/* Contact Section */}
+      <section id="contact" className="py-12 lg:py-20 bg-gradient-to-b from-gray-800 to-gray-900">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-12 lg:mb-16">
+            <h2 className="text-3xl lg:text-4xl font-bold text-white mb-4">Contact Us</h2>
+            <p className="text-lg text-gray-300">We'd love to hear from you!</p>
           </div>
+          <form onSubmit={handleContactSubmit} className="space-y-4">
+            <Input
+              type="text"
+              placeholder="Your Name"
+              value={contactForm.name}
+              onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
+              className="bg-gray-800 border-gray-600 text-white focus:border-green-400"
+              required
+            />
+            <Input
+              type="email"
+              placeholder="Your Email"
+              value={contactForm.email}
+              onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
+              className="bg-gray-800 border-gray-600 text-white focus:border-green-400"
+              required
+            />
+            <Textarea
+              placeholder="Your Message"
+              value={contactForm.message}
+              onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
+              className="bg-gray-800 border-gray-600 text-white focus:border-green-400"
+              rows={4}
+              required
+            />
+            <Button
+              type="submit"
+              className="bg-gradient-to-r from-green-400 to-blue-400 hover:from-green-500 hover:to-blue-500 text-black font-semibold transition-all duration-300 hover:scale-105"
+              disabled={contactStatus === "loading"}
+            >
+              {contactStatus === "loading" ? (
+                <div className="flex items-center">
+                  Sending...
+                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-black ml-2"></div>
+                </div>
+              ) : (
+                "Send Message"
+              )}
+            </Button>
+          </form>
+          {contactStatus === "success" && <p className="mt-4 text-green-400">Thank you for your message!</p>}
+          {contactStatus === "error" && <p className="mt-4 text-red-400">Something went wrong. Please try again.</p>}
+        </div>
+      </section>
 
-          <div className="border-t border-gray-800 mt-12 pt-8">
-            <div className="flex flex-col md:flex-row justify-between items-center">
-              <p className="text-gray-400 text-sm mb-4 md:mb-0">© 2025 CalorieTrack. All rights reserved.</p>
-              <div className="flex items-center space-x-6 text-sm text-gray-400">
-                <div className="flex items-center hover:text-green-400 transition-colors duration-300">
-                  <Shield className="w-4 h-4 mr-2 text-green-400" />
-                  SOC 2 Certified
-                </div>
-                <div className="flex items-center hover:text-green-400 transition-colors duration-300">
-                  <Heart className="w-4 h-4 mr-2 text-red-400" />
-                  HIPAA Compliant
-                </div>
-                <div className="flex items-center hover:text-green-400 transition-colors duration-300">
-                  <Globe className="w-4 h-4 mr-2 text-blue-400" />
-                  Available Worldwide
-                </div>
-              </div>
-            </div>
+      {/* Footer */}
+      <footer className="py-8 lg:py-12 bg-gray-900 border-t border-gray-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          <p className="text-gray-400 text-sm lg:text-base">
+            &copy; {new Date().getFullYear()} CalorieTrack. All rights reserved.
+          </p>
+          <div className="mt-4 flex justify-center space-x-4">
+            <Link href="#" className="text-gray-400 hover:text-white transition-colors duration-300">
+              Terms of Service
+            </Link>
+            <Link href="#" className="text-gray-400 hover:text-white transition-colors duration-300">
+              Privacy Policy
+            </Link>
+            <Dialog open={isContactOpen} onOpenChange={setIsContactOpen}>
+              <DialogTrigger asChild>
+                <Link href="#" className="text-gray-400 hover:text-white transition-colors duration-300">
+                  Contact
+                </Link>
+              </DialogTrigger>
+            </Dialog>
           </div>
         </div>
       </footer>
